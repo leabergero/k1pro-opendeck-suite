@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script>
+        let context = null;
+        let websocket = null;
+        let currentSettings = {};
+
+        // Misma lógica de alias que usa el backend (src/main.rs), para que la vista previa
+        // coincida con lo que se va a enviar de verdad.
+        const ALIASES = {
+            del: "Del", delete: "Del",
+            ins: "Ins", insert: "Ins",
+            pgup: "PgUp", pageup: "PgUp",
+            pgdn: "PgDn", pgdw: "PgDn", pagedown: "PgDn",
+            home: "Home", end: "End",
+            ctrl: "Ctrl", control: "Ctrl",
+            alt: "Alt",
+            shift: "Shift",
+            win: "Win", meta: "Win", cmd: "Win", super: "Win", windows: "Win",
+            esc: "Esc", escape: "Esc",
+            enter: "Enter", return: "Enter",
+            space: "Space",
+            tab: "Tab",
+            backspace: "Bksp",
+        };
+
+        function prettyToken(tok) {
+            const lower = tok.toLowerCase();
+            if (ALIASES[lower]) return ALIASES[lower];
+            if (/^f\d{1,2}$/i.test(tok)) return tok.toUpperCase();
+            if (tok.length === 1) return /[a-z]/i.test(tok) ? tok.toUpperCase() : tok;
+            return tok.charAt(0).toUpperCase() + tok.slice(1).toLowerCase();
+        }
+
+        function prettyLabel(combo) {
+            const trimmed = combo.trim();
+            if (!trimmed) return "";
+            return trimmed.split("+").map(prettyToken).filter(t => t.length > 0).join("+");
+        }
+
+        function connectElgatoStreamDeckSocket(inPort, inPropertyInspectorUUID, inRegisterEvent, inInfo, inActionInfo) {
+            websocket = new WebSocket("ws://localhost:" + inPort);
+            inActionInfo = JSON.parse(inActionInfo);
+            context = inActionInfo.context;
+
+            websocket.onopen = () => {
+                websocket.send(JSON.stringify({
+                    event: inRegisterEvent,
+                    uuid: inPropertyInspectorUUID,
+                }));
+            };
+
+            currentSettings = inActionInfo.payload.settings || {};
+            const combo = currentSettings.combo || "";
+            const fontSize = currentSettings.fontSize || 42;
+            const bold = currentSettings.bold !== false; // default true
+            const italic = currentSettings.italic === true; // default false
+
+            document.getElementById("combo").value = combo;
+            document.getElementById("fontSize").value = fontSize;
+            document.getElementById("fontSizeLabel").textContent = fontSize + "px";
+            document.getElementById("bold").checked = bold;
+            document.getElementById("italic").checked = italic;
+            document.getElementById("currentIconName").textContent = currentSettings.iconName || "(negro liso)";
+
+            applyPreviewStyle();
+            updatePreview(combo);
+        }
+
+        function saveSettings(extra) {
+            currentSettings = Object.assign({}, currentSettings, extra);
+            websocket.send(JSON.stringify({
+                event: "setSettings",
+                context: context,
+                payload: currentSettings,
+            }));
+        }
+
+        function updatePreview(combo) {
+            const label = prettyLabel(combo);
+            document.getElementById("preview").textContent = label || "(vacío)";
+        }
+
+        function applyPreviewStyle() {
+            const preview = document.getElementById("preview");
+            const fontSize = document.getElementById("fontSize").value;
+            preview.style.fontWeight = document.getElementById("bold").checked ? "bold" : "normal";
+            preview.style.fontStyle = document.getElementById("italic").checked ? "italic" : "normal";
+            // 256px de canvas real -> escalamos el tamaño a la vista previa (más chica) proporcionalmente.
+            const previewBoxSize = preview.parentElement.clientWidth || 200;
+            preview.style.fontSize = (fontSize * (previewBoxSize / 256)) + "px";
+        }
+
+        function onComboChange(input) {
+            updatePreview(input.value);
+            saveSettings({ combo: input.value });
+        }
+
+        function onFontSizeChange(input) {
+            document.getElementById("fontSizeLabel").textContent = input.value + "px";
+            applyPreviewStyle();
+            saveSettings({ fontSize: parseInt(input.value, 10) });
+        }
+
+        function onBoldChange(input) {
+            applyPreviewStyle();
+            saveSettings({ bold: input.checked });
+        }
+
+        function onItalicChange(input) {
+            applyPreviewStyle();
+            saveSettings({ italic: input.checked });
+        }
+
+        function onIconChosen(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+
+            if (!file.type.startsWith("image/")) {
+                document.getElementById("status").textContent = "Elegí un archivo de imagen.";
+                return;
+            }
+
+            document.getElementById("status").textContent = "Cargando...";
+
+            const reader = new FileReader();
+            reader.onload = () => {
+                const base64 = reader.result.split(",")[1];
+                saveSettings({ iconData: base64, iconName: file.name });
+                document.getElementById("currentIconName").textContent = file.name;
+                document.getElementById("preview").parentElement.style.backgroundImage = "url(" + reader.result + ")";
+                document.getElementById("status").textContent = "Listo.";
+            };
+            reader.onerror = () => {
+                document.getElementById("status").textContent = "Error leyendo el archivo.";
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearIcon() {
+            currentSettings = Object.assign({}, currentSettings, { iconData: null, iconName: null });
+            saveSettings({});
+            document.getElementById("currentIconName").textContent = "(negro liso)";
+            document.getElementById("preview").parentElement.style.backgroundImage = "none";
+            document.getElementById("status").textContent = "Imagen quitada, vuelve a fondo negro.";
+        }
+    </script>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 15px; background: #2d2d2d; color: #eee; }
+        .item { margin-bottom: 16px; }
+        .label { font-weight: bold; margin-bottom: 6px; display: block; font-size: 13px; }
+        input[type="text"], input[type="file"] {
+            width: 100%; padding: 6px; border-radius: 4px; border: 1px solid #555;
+            background: #1e1e1e; color: #eee; box-sizing: border-box; font-size: 14px;
+        }
+        input[type="range"] { width: 100%; }
+        .row { display: flex; align-items: center; gap: 10px; }
+        .checkrow { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+        .preview-box {
+            margin-top: 10px; width: 100%; aspect-ratio: 1; border-radius: 6px; background-color: #000;
+            background-size: cover; background-position: center;
+            border: 1px solid #444; display: flex; align-items: center; justify-content: center;
+        }
+        .preview-box span {
+            color: #fff; text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+            text-align: center; padding: 0 8px;
+        }
+        .current { font-size: 12px; color: #aaa; margin-top: 6px; }
+        .status { font-size: 12px; color: #6cf; margin-top: 10px; min-height: 16px; }
+        button { background: #555; color: #eee; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; margin-top: 8px; }
+        button:hover { background: #666; }
+        .help { font-size: 11px; color: #888; margin-top: 8px; line-height: 1.5; }
+        code { background: #1e1e1e; padding: 1px 4px; border-radius: 3px; }
+        hr { border-color: #444; margin: 18px 0; }
+    </style>
+</head>
+<body>
+    <div class="item">
+        <span class="label">Tecla o combinación</span>
+        <input type="text" id="combo" placeholder="ctrl+del, ctrl+v, pgup, home, @..." oninput="onComboChange(this)">
+    </div>
+
+    <div class="preview-box" id="previewBox">
+        <span id="preview">(vacío)</span>
+    </div>
+
+    <div class="item">
+        <span class="label">Imagen de fondo del ícono</span>
+        <input type="file" accept="image/*" onchange="onIconChosen(this)">
+        <div class="current">Actual: <span id="currentIconName">(negro liso)</span></div>
+        <button onclick="clearIcon()">Quitar imagen (volver a negro)</button>
+    </div>
+
+    <hr>
+
+    <div class="item">
+        <span class="label">Tamaño de letra (<span id="fontSizeLabel">42px</span>)</span>
+        <input type="range" id="fontSize" min="12" max="96" step="2" value="42" oninput="onFontSizeChange(this)">
+    </div>
+
+    <div class="checkrow">
+        <input type="checkbox" id="bold" checked onchange="onBoldChange(this)">
+        <label for="bold">Negrita</label>
+    </div>
+    <div class="checkrow">
+        <input type="checkbox" id="italic" onchange="onItalicChange(this)">
+        <label for="italic">Cursiva</label>
+    </div>
+
+    <div class="status" id="status"></div>
+
+    <hr>
+
+    <p class="help">
+        Separá las teclas con <code>+</code>. Modificadores: <code>ctrl</code>, <code>alt</code>, <code>shift</code>,
+        <code>win</code>/<code>meta</code>/<code>cmd</code>.<br>
+        Alias de teclas especiales: <code>del</code>, <code>ins</code>, <code>pgup</code>, <code>pgdn</code>/<code>pgdw</code>,
+        <code>home</code>, <code>end</code>, <code>esc</code>, <code>enter</code>, <code>space</code>, <code>tab</code>,
+        <code>backspace</code>.<br>
+        Teclas de función (<code>f1</code>...<code>f24</code>), letras, números y símbolos sueltos (ej: <code>@</code>) se
+        escriben tal cual. Ejemplos: <code>ctrl+del</code>, <code>ctrl+alt+t</code>, <code>ctrl+v</code>, <code>pgdn</code>.<br>
+        Requiere <code>ydotool</code> instalado y <code>ydotoold</code> corriendo (necesario en Wayland).
+    </p>
+</body>
+</html>

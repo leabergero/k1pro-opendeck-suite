@@ -1,0 +1,6 @@
+{
+    "id": "com.community.opendeck-menu-navigator.encoder.layout",
+    "items": [
+        { "key": "icon", "type": "pixmap", "rect": [50, 0, 100, 100] }
+    ]
+}

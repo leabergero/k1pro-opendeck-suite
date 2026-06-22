@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script>
+        let context = null;
+        let websocket = null;
+        let currentSettings = {};
+
+        function connectElgatoStreamDeckSocket(inPort, inPropertyInspectorUUID, inRegisterEvent, inInfo, inActionInfo) {
+            websocket = new WebSocket("ws://localhost:" + inPort);
+            inActionInfo = JSON.parse(inActionInfo);
+            context = inActionInfo.context;
+
+            websocket.onopen = () => {
+                websocket.send(JSON.stringify({
+                    event: inRegisterEvent,
+                    uuid: inPropertyInspectorUUID,
+                }));
+            };
+
+            currentSettings = inActionInfo.payload.settings || {};
+            document.getElementById("currentName").textContent = currentSettings.gifName || "(ninguno)";
+
+            const actionType = currentSettings.actionType || "none";
+            document.getElementById("actionType").value = actionType;
+            document.getElementById("actionValue").value = currentSettings.actionValue || "";
+            updateActionUI(actionType);
+        }
+
+        function saveSettings(extra) {
+            currentSettings = Object.assign({}, currentSettings, extra);
+            websocket.send(JSON.stringify({
+                event: "setSettings",
+                context: context,
+                payload: currentSettings,
+            }));
+        }
+
+        function onFileChosen(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+
+            if (!file.name.toLowerCase().endsWith(".gif")) {
+                document.getElementById("status").textContent = "Elegí un archivo .gif";
+                return;
+            }
+
+            document.getElementById("status").textContent = "Cargando...";
+
+            const reader = new FileReader();
+            reader.onload = () => {
+                // reader.result = "data:image/gif;base64,AAAA..." -> nos quedamos solo con la parte base64
+                const base64 = reader.result.split(",")[1];
+                saveSettings({ gifData: base64, gifName: file.name });
+                document.getElementById("currentName").textContent = file.name;
+                document.getElementById("status").textContent = "Listo: animando en la tecla.";
+            };
+            reader.onerror = () => {
+                document.getElementById("status").textContent = "Error leyendo el archivo.";
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearGif() {
+            const kept = { actionType: currentSettings.actionType, actionValue: currentSettings.actionValue };
+            currentSettings = {};
+            saveSettings(kept);
+            document.getElementById("currentName").textContent = "(ninguno)";
+            document.getElementById("status").textContent = "GIF quitado.";
+        }
+
+        function updateActionUI(type) {
+            const placeholders = {
+                none: "",
+                url: "https://ejemplo.com",
+                command: "firefox o /ruta/al/programa --flag",
+                hotkey: "ctrl+alt+t   (ver ydotool: alt+r, ctrl+shift+f3, alt+F4)",
+            };
+            const labels = {
+                none: "",
+                url: "URL a abrir",
+                command: "Comando a ejecutar",
+                hotkey: "Combinación de teclas",
+            };
+            const valueRow = document.getElementById("actionValueRow");
+            const input = document.getElementById("actionValue");
+            if (type === "none") {
+                valueRow.style.display = "none";
+            } else {
+                valueRow.style.display = "block";
+                document.getElementById("actionValueLabel").textContent = labels[type];
+                input.placeholder = placeholders[type];
+            }
+            document.getElementById("hotkeyHelp").style.display = (type === "hotkey") ? "block" : "none";
+        }
+
+        function onActionTypeChange(select) {
+            updateActionUI(select.value);
+            saveSettings({ actionType: select.value });
+        }
+
+        function onActionValueChange(input) {
+            saveSettings({ actionValue: input.value });
+        }
+    </script>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 15px; background: #2d2d2d; color: #eee; }
+        .item { margin-bottom: 16px; }
+        .label { font-weight: bold; margin-bottom: 6px; display: block; font-size: 13px; }
+        input[type="file"] { color: #eee; }
+        input[type="text"], select {
+            width: 100%; padding: 6px; border-radius: 4px; border: 1px solid #555;
+            background: #1e1e1e; color: #eee; box-sizing: border-box;
+        }
+        .current { font-size: 12px; color: #aaa; margin-top: 6px; }
+        .status { font-size: 12px; color: #6cf; margin-top: 10px; min-height: 16px; }
+        button { background: #555; color: #eee; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; margin-top: 8px; }
+        button:hover { background: #666; }
+        .help { font-size: 11px; color: #888; margin-top: 4px; }
+        hr { border-color: #444; margin: 18px 0; }
+    </style>
+</head>
+<body>
+    <div class="item">
+        <span class="label">Archivo GIF</span>
+        <input type="file" accept=".gif" onchange="onFileChosen(this)">
+        <div class="current">Actual: <span id="currentName">(ninguno)</span></div>
+        <p class="help">Se reproduce en loop en esta tecla, respetando la velocidad de cada cuadro del GIF.</p>
+    </div>
+    <button onclick="clearGif()">Quitar GIF</button>
+
+    <hr>
+
+    <div class="item">
+        <span class="label">Acción al pulsar la tecla</span>
+        <select id="actionType" onchange="onActionTypeChange(this)">
+            <option value="none">Ninguna (solo animar)</option>
+            <option value="url">Abrir URL</option>
+            <option value="command">Ejecutar comando / lanzar app</option>
+            <option value="hotkey">Simular combinación de teclas</option>
+        </select>
+    </div>
+    <div class="item" id="actionValueRow" style="display:none;">
+        <span class="label" id="actionValueLabel"></span>
+        <input type="text" id="actionValue" oninput="onActionValueChange(this)">
+        <p class="help" id="hotkeyHelp" style="display:none;">
+            Requiere <code>ydotool</code> instalado (ya soporta sintaxis tipo "ctrl+alt+t"). En Wayland es la
+            única vía viable: xdotool no funciona en sesiones Wayland.
+        </p>
+    </div>
+
+    <div class="status" id="status"></div>
+</body>
+</html>

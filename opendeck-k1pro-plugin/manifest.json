@@ -1,0 +1,100 @@
+{
+  "Name": "Stream Dock K1 Pro",
+  "Description": "Device support plugin for HOTSPOTEK / Mirabox Stream Dock K1 Pro (5548:1025, firmware V3 / CRT protocol)",
+  "Author": "community",
+  "Version": "3.4.5",
+  "PluginUUID": "com.community.opendeck-k1pro",
+  "CodePathLin": "opendeck-k1pro-linux",
+  "CodePathMac": "opendeck-k1pro-mac",
+  "CodePathWin": "opendeck-k1pro-win.exe",
+  "Icon": "assets/icon",
+  "Category": "Hardware",
+  "OS": [
+    { "Platform": "linux" },
+    { "Platform": "mac", "MinimumVersion": "11.3" },
+    { "Platform": "windows", "MinimumVersion": "10" }
+  ],
+  "Actions": [
+    {
+      "Name": "K1 Pro: Color RGB (ciclo)",
+      "UUID": "com.community.opendeck-k1pro.rgbcolor",
+      "Icon": "assets/icon_color",
+      "Tooltip": "Cada pulsación avanza al siguiente color del anillo RGB (16 colores + arco iris)",
+      "PropertyInspectorPath": "pi/color.html",
+      "Controllers": ["Keypad", "Encoder"],
+      "States": [{ "Image": "assets/icon_color", "TitleAlignment": "middle" }],
+      "Encoder": {
+        "layout": "assets/layout/sdplus.layout.json",
+        "Icon": "assets/icon_color",
+        "StackColor": "#FF3030",
+        "TriggerDescription": {
+          "Rotate": "Avanza/retrocede el color (derecha=siguiente, izquierda=anterior)",
+          "Push": "Avanza al siguiente color",
+          "Touch": "No usado",
+          "LongTouch": "No usado"
+        }
+      }
+    },
+    {
+      "Name": "K1 Pro: Efecto RGB (ciclo)",
+      "UUID": "com.community.opendeck-k1pro.rgbeffect",
+      "Icon": "assets/icon_effect",
+      "Tooltip": "Cada pulsación avanza al siguiente efecto del anillo (estático…onda)",
+      "PropertyInspectorPath": "pi/effect.html",
+      "Controllers": ["Keypad", "Encoder"],
+      "States": [{ "Image": "assets/icon_effect", "TitleAlignment": "middle" }],
+      "Encoder": {
+        "layout": "assets/layout/sdplus.layout.json",
+        "Icon": "assets/icon_effect",
+        "StackColor": "#FFD228",
+        "TriggerDescription": {
+          "Rotate": "Avanza/retrocede el efecto",
+          "Push": "Avanza al siguiente efecto",
+          "Touch": "No usado",
+          "LongTouch": "No usado"
+        }
+      }
+    },
+    {
+      "Name": "K1 Pro: Brillo RGB (ciclo)",
+      "UUID": "com.community.opendeck-k1pro.rgbbright",
+      "Icon": "assets/icon_bright",
+      "Tooltip": "Cada pulsación avanza al siguiente nivel de brillo (20/40/60/80/100%)",
+      "PropertyInspectorPath": "pi/bright.html",
+      "Controllers": ["Keypad", "Encoder"],
+      "States": [{ "Image": "assets/icon_bright", "TitleAlignment": "middle" }],
+      "Encoder": {
+        "layout": "assets/layout/sdplus.layout.json",
+        "Icon": "assets/icon_bright",
+        "StackColor": "#FFC83C",
+        "TriggerDescription": {
+          "Rotate": "Avanza/retrocede el nivel de brillo",
+          "Push": "Avanza al siguiente nivel de brillo",
+          "Touch": "No usado",
+          "LongTouch": "No usado"
+        }
+      }
+    },
+    {
+      "Name": "K1 Pro: Velocidad RGB (ciclo)",
+      "UUID": "com.community.opendeck-k1pro.rgbspeed",
+      "Icon": "assets/icon_speed",
+      "Tooltip": "Cada pulsación avanza a la siguiente velocidad del efecto",
+      "PropertyInspectorPath": "pi/speed.html",
+      "Controllers": ["Keypad", "Encoder"],
+      "States": [{ "Image": "assets/icon_speed", "TitleAlignment": "middle" }],
+      "Encoder": {
+        "layout": "assets/layout/sdplus.layout.json",
+        "Icon": "assets/icon_speed",
+        "StackColor": "#50C8E6",
+        "TriggerDescription": {
+          "Rotate": "Avanza/retrocede la velocidad",
+          "Push": "Avanza a la siguiente velocidad",
+          "Touch": "No usado",
+          "LongTouch": "No usado"
+        }
+      }
+    }
+  ],
+  "DeviceNamespace": "K1"
+}

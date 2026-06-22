@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { font-family: sans-serif; font-size: 13px; padding: 10px; color: #ddd; background: #2d2d2d; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    label { width: 70px; }
+    select { flex: 1; padding: 4px; }
+    small { color: #999; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <label>Efecto</label>
+    <select id="effect">
+      <option value="0">0 — Estático</option>
+      <option value="1">1 — Respiración</option>
+      <option value="2">2 — Gradiente</option>
+      <option value="3">3 — Fuente colorida</option>
+      <option value="4">4 — Onda</option>
+      <option value="5">5 — Molino</option>
+      <option value="6">6 — Onda arriba-abajo</option>
+      <option value="7">7 — Fuegos artificiales</option>
+      <option value="8">8 — Al toque</option>
+      <option value="9">9 — Ripple</option>
+      <option value="10">10 — Banda</option>
+      <option value="11">11 — Pixel</option>
+      <option value="12">12 — Halo</option>
+      <option value="13">13 — Torrente</option>
+      <option value="14">14 — Grilla</option>
+      <option value="15">15 — Juego</option>
+    </select>
+  </div>
+  <small>Al pulsar la tecla, el anillo RGB toma este efecto.</small>
+  <script>
+    let ws, ctx, settings = {};
+    const el = document.getElementById("effect");
+    function save() {
+      settings.effect = el.value;
+      if (ws && ws.readyState === 1)
+        ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: settings }));
+    }
+    el.addEventListener("change", save);
+    function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+      ctx = uuid;
+      try { settings = JSON.parse(actionInfo).payload.settings || {}; } catch (e) { settings = {}; }
+      if (settings.effect !== undefined) el.value = settings.effect;
+      ws = new WebSocket("ws://127.0.0.1:" + port);
+      ws.onopen = () => ws.send(JSON.stringify({ event: registerEvent, uuid: uuid }));
+    }
+  </script>
+</body>
+</html>

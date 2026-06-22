@@ -1,0 +1,12 @@
+[package]
+name = "opendeck-menu-navigator"
+version = "1.0.0"
+edition = "2024"
+
+[dependencies]
+log = "0.4.27"
+openaction = "1.1.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+simplelog = "0.12.2"
+tokio = { version = "1.44.2", features = ["full"] }

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script>
+        let context = null;
+        let websocket = null;
+        let actionKind = null; // "menu" o "submenu"
+
+        function connectElgatoStreamDeckSocket(inPort, inPropertyInspectorUUID, inRegisterEvent, inInfo, inActionInfo) {
+            websocket = new WebSocket("ws://localhost:" + inPort);
+            inActionInfo = JSON.parse(inActionInfo);
+            context = inActionInfo.context;
+            actionKind = inActionInfo.action.endsWith(".submenu") ? "submenu" : "menu";
+
+            document.getElementById("title").textContent =
+                actionKind === "submenu" ? "Navegador de Submenú (knob2)" : "Navegador de Menú (knob1)";
+            document.getElementById("createLabel").textContent =
+                actionKind === "submenu"
+                    ? "Crear submenú dentro del grupo activo (solo el nombre, ej. 'Gráficos' — el grupo se antepone solo)"
+                    : "Crear menú nuevo (ej. 'Excel' o 'Excel - Fórmulas' si ya querés que tenga submenús)";
+            document.getElementById("newName").placeholder =
+                actionKind === "submenu" ? "Gráficos" : "Excel - Fórmulas";
+
+            websocket.onopen = () => {
+                websocket.send(JSON.stringify({
+                    event: inRegisterEvent,
+                    uuid: inPropertyInspectorUUID,
+                }));
+            };
+
+            websocket.onmessage = (ev) => {
+                const data = JSON.parse(ev.data);
+                if (data.event === "sendToPropertyInspector" && data.payload && data.payload.event === "diagnostics") {
+                    renderDiagnostics(data.payload);
+                }
+            };
+        }
+
+        function renderDiagnostics(d) {
+            document.getElementById("currentProfile").textContent = d.currentProfile || "(ninguno)";
+            document.getElementById("currentGroup").textContent = d.currentGroup || "(ninguno)";
+            const ul = document.getElementById("list");
+            ul.innerHTML = "";
+            if (!d.list || d.list.length === 0) {
+                const li = document.createElement("li");
+                li.textContent = "(ninguno todavía)";
+                li.style.color = "#888";
+                ul.appendChild(li);
+            } else {
+                for (const item of d.list) {
+                    const li = document.createElement("li");
+                    li.textContent = item;
+                    if (item === d.currentProfile) li.style.fontWeight = "bold";
+                    ul.appendChild(li);
+                }
+            }
+        }
+
+        function createProfile() {
+            const input = document.getElementById("newName");
+            const name = input.value.trim();
+            if (!name) return;
+            websocket.send(JSON.stringify({
+                event: "setSettings",
+                context: context,
+                payload: { createRequest: name, createNonce: Date.now() },
+            }));
+            document.getElementById("status").textContent = "Creando '" + name + "' y cambiando a él...";
+            input.value = "";
+        }
+    </script>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 15px; background: #2d2d2d; color: #eee; }
+        h3 { margin-top: 0; font-size: 14px; color: #9cf; }
+        .item { margin-bottom: 14px; }
+        .label { font-weight: bold; margin-bottom: 6px; display: block; font-size: 13px; }
+        input[type="text"] {
+            width: 100%; padding: 6px; border-radius: 4px; border: 1px solid #555;
+            background: #1e1e1e; color: #eee; box-sizing: border-box; margin-bottom: 6px;
+        }
+        button { background: #555; color: #eee; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #666; }
+        ul { margin: 4px 0; padding-left: 18px; font-size: 12px; max-height: 140px; overflow-y: auto; }
+        .diag-row { font-size: 12px; color: #aaa; margin-bottom: 4px; }
+        .status { font-size: 12px; color: #6cf; margin-top: 10px; min-height: 16px; }
+        hr { border-color: #444; margin: 16px 0; }
+    </style>
+</head>
+<body>
+    <h3 id="title">Navegador</h3>
+
+    <div class="diag-row">Profile activo ahora: <b id="currentProfile">...</b></div>
+    <div class="diag-row">Grupo activo: <b id="currentGroup">...</b></div>
+    <div class="item">
+        <span class="label">Detectados en el ciclo de este knob:</span>
+        <ul id="list"><li>...</li></ul>
+    </div>
+
+    <hr>
+
+    <div class="item">
+        <span class="label" id="createLabel">Crear nuevo</span>
+        <input type="text" id="newName" placeholder="Excel - Fórmulas">
+        <button onclick="createProfile()">Crear y cambiar a él</button>
+        <p style="font-size:11px;color:#888;margin-top:6px;">
+            Crea el Profile vacío y cambia a él de inmediato — ahí mismo podés asignarle
+            acciones a las 6 teclas como en cualquier otro Profile de OpenDeck.
+        </p>
+    </div>
+
+    <div class="status" id="status"></div>
+</body>
+</html>

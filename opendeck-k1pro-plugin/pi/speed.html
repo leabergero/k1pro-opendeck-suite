@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { font-family: sans-serif; font-size: 13px; padding: 10px; color: #ddd; background: #2d2d2d; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    label { width: 70px; }
+    input[type=range] { flex: 1; }
+    #val { width: 30px; text-align: right; }
+    small { color: #999; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <label>Velocidad</label>
+    <input type="range" id="speed" min="0" max="10" value="3" />
+    <span id="val">3</span>
+  </div>
+  <small>Al pulsar la tecla, fija la velocidad del efecto de luz.</small>
+  <script>
+    let ws, ctx, settings = {};
+    const el = document.getElementById("speed");
+    const val = document.getElementById("val");
+    function save() {
+      settings.speed = el.value;
+      val.textContent = el.value;
+      if (ws && ws.readyState === 1)
+        ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: settings }));
+    }
+    el.addEventListener("input", () => { val.textContent = el.value; });
+    el.addEventListener("change", save);
+    function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+      ctx = uuid;
+      try { settings = JSON.parse(actionInfo).payload.settings || {}; } catch (e) { settings = {}; }
+      if (settings.speed !== undefined) { el.value = settings.speed; val.textContent = settings.speed; }
+      ws = new WebSocket("ws://127.0.0.1:" + port);
+      ws.onopen = () => ws.send(JSON.stringify({ event: registerEvent, uuid: uuid }));
+    }
+  </script>
+</body>
+</html>

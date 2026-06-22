@@ -1,0 +1,10 @@
+{
+    "id": "com.community.opendeck-k1pro.encoder.layout",
+    "items": [
+        {
+            "key": "icon",
+            "type": "pixmap",
+            "rect": [50, 0, 100, 100]
+        }
+    ]
+}

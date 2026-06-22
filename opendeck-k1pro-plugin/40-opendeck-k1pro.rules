@@ -1,0 +1,3 @@
+# Stream Dock K1 Pro (HOTSPOTEK / Mirabox, firmware V3)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5548", ATTRS{idProduct}=="1025", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="5548", ATTRS{idProduct}=="1025", MODE="0660", TAG+="uaccess"

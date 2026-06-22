@@ -1,0 +1,76 @@
+{
+  "Name": "Menu Navigator",
+  "Description": "Navega entre los Profiles de OpenDeck con los knobs: knob1 cicla entre menús principales, knob2 entre submenús (Profiles nombrados 'Menu - Submenu'). El ciclo se actualiza solo al crear o borrar Profiles. knob1/knob2 se sincronizan siempre con lo configurado en el Profile 'Default', así nunca hay que reasignarlos a mano en cada menú nuevo — el knob3 queda libre para una acción distinta por menú (ej. Volumen, incluida en este plugin: rotar=sube/baja, presión=mute). Incluye un property inspector para crear menús/submenús nuevos sin salir del plugin.",
+  "Author": "community",
+  "Version": "1.1.8",
+  "PluginUUID": "com.community.opendeck-menu-navigator",
+  "CodePathLin": "opendeck-menu-navigator-linux",
+  "CodePathMac": "opendeck-menu-navigator-mac",
+  "CodePathWin": "opendeck-menu-navigator-win.exe",
+  "Icon": "assets/icon_menu",
+  "Category": "Generators",
+  "OS": [
+    { "Platform": "linux" }
+  ],
+  "Actions": [
+    {
+      "Name": "Navegador de Menú (knob1)",
+      "UUID": "com.community.opendeck-menu-navigator.menu",
+      "Icon": "assets/icon_menu",
+      "Tooltip": "Asignala a un knob: cada giro/pulsación cambia al siguiente o anterior menú principal (grupo de Profiles)",
+      "PropertyInspectorPath": "pi/menu.html",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "assets/icon_menu", "TitleAlignment": "middle" }],
+      "Encoder": {
+        "layout": "assets/layout/encoder.layout.json",
+        "Icon": "assets/icon_menu",
+        "StackColor": "#5ABEFF",
+        "TriggerDescription": {
+          "Rotate": "Siguiente/anterior menú principal (derecha=siguiente, izquierda=anterior)",
+          "Push": "Vuelve siempre al Profile 'Default'",
+          "Touch": "No usado",
+          "LongTouch": "No usado"
+        }
+      }
+    },
+    {
+      "Name": "Navegador de Submenú (knob2)",
+      "UUID": "com.community.opendeck-menu-navigator.submenu",
+      "Icon": "assets/icon_submenu",
+      "Tooltip": "Asignala a un knob: cicla entre los Profiles que comparten el prefijo 'Menu - ' del menú activo",
+      "PropertyInspectorPath": "pi/menu.html",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "assets/icon_submenu", "TitleAlignment": "middle" }],
+      "Encoder": {
+        "layout": "assets/layout/encoder.layout.json",
+        "Icon": "assets/icon_submenu",
+        "StackColor": "#FFB45A",
+        "TriggerDescription": {
+          "Rotate": "Siguiente/anterior submenú dentro del menú activo",
+          "Push": "Vuelve siempre al primer submenú del menú activo",
+          "Touch": "No usado",
+          "LongTouch": "No usado"
+        }
+      }
+    },
+    {
+      "Name": "Volumen (knob3)",
+      "UUID": "com.community.opendeck-menu-navigator.volume",
+      "Icon": "assets/icon_volume",
+      "Tooltip": "Asignala a un knob: gira para subir/bajar el volumen general, presioná para mutear/desmutear",
+      "Controllers": ["Encoder"],
+      "States": [{ "Image": "assets/icon_volume", "TitleAlignment": "middle" }],
+      "Encoder": {
+        "layout": "assets/layout/encoder.layout.json",
+        "Icon": "assets/icon_volume",
+        "StackColor": "#5AFFA0",
+        "TriggerDescription": {
+          "Rotate": "Sube/baja el volumen general (derecha=sube, izquierda=baja)",
+          "Push": "Mutea/desmutea el audio",
+          "Touch": "No usado",
+          "LongTouch": "No usado"
+        }
+      }
+    }
+  ]
+}

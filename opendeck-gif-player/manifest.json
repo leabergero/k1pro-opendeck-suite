@@ -1,0 +1,28 @@
+{
+  "Name": "GIF Player",
+  "Description": "Reproduce un archivo .gif animado en una tecla, frame por frame, a su velocidad nativa, y opcionalmente ejecuta una acción al pulsarla (URL, comando o combinación de teclas). Funciona con cualquier dispositivo OpenDeck (no es específico de un hardware).",
+  "Author": "community",
+  "Version": "1.1.0",
+  "PluginUUID": "com.community.opendeck-gif-player",
+  "CodePathLin": "opendeck-gif-player-linux",
+  "CodePathMac": "opendeck-gif-player-mac",
+  "CodePathWin": "opendeck-gif-player-win.exe",
+  "Icon": "assets/icon",
+  "Category": "Generators",
+  "OS": [
+    { "Platform": "linux" },
+    { "Platform": "mac", "MinimumVersion": "11.3" },
+    { "Platform": "windows", "MinimumVersion": "10" }
+  ],
+  "Actions": [
+    {
+      "Name": "Reproducir GIF",
+      "UUID": "com.community.opendeck-gif-player.play",
+      "Icon": "assets/icon",
+      "Tooltip": "Elegí un archivo .gif: se reproduce en loop a su velocidad nativa. Opcional: ejecutar URL/comando/hotkey al pulsar",
+      "PropertyInspectorPath": "pi/gif.html",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "assets/icon", "TitleAlignment": "middle" }]
+    }
+  ]
+}
