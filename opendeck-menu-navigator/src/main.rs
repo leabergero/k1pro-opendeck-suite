@@ -125,15 +125,16 @@ struct SwitchProfileEvent<'a> {
 }
 
 /// Contexts de slider (knob) fijos para este device: 0=knob1 (menú), 1=knob2
-/// (submenú). El knob3 ("Encoder.2.0") queda deliberadamente afuera para que cada
-/// Profile pueda tener su propia acción ahí (volumen en uno, brillo en otro, etc.).
-const MENU_KNOB_CONTEXTS: [&str; 2] = ["Encoder.0.0", "Encoder.1.0"];
+/// (submenú), 2=knob3 (volumen). Los tres se sincronizan siempre desde el Profile
+/// "Default", para que el volumen no quede pisado por accidente al editar un
+/// Profile individual y siempre responda igual sin importar el menú/submenú activo.
+const SYNCED_KNOB_CONTEXTS: [&str; 3] = ["Encoder.0.0", "Encoder.1.0", "Encoder.2.0"];
 
-/// Sobrescribe los sliders de `target_profile` en disco para que knob1/knob2 sean una
-/// copia exacta de los que tiene el Profile "Default" EN ESTE MOMENTO — así nunca se
-/// desincronizan ni hace falta volver a asignarlos a mano en cada Profile nuevo: basta
-/// con configurarlos una vez en Default y de ahí se propagan solos en cada cambio de
-/// menú/submenú. El resto de `sliders` (knob3) y todo `keys` del target no se toca.
+/// Sobrescribe los sliders de `target_profile` en disco para que knob1/knob2/knob3
+/// sean una copia exacta de los que tiene el Profile "Default" EN ESTE MOMENTO — así
+/// nunca se desincronizan ni hace falta volver a asignarlos a mano en cada Profile
+/// nuevo: basta con configurarlos una vez en Default y de ahí se propagan solos en
+/// cada cambio de menú/submenú. Todo `keys` del target no se toca.
 fn sync_menu_knobs(device_id: &str, target_profile: &str) {
     if target_profile == "Default" {
         return;
@@ -142,7 +143,7 @@ fn sync_menu_knobs(device_id: &str, target_profile: &str) {
     let is_menu_knob = |s: &serde_json::Value| {
         matches!(
             s.get("context").and_then(|c| c.as_str()),
-            Some(ctx) if MENU_KNOB_CONTEXTS.contains(&ctx)
+            Some(ctx) if SYNCED_KNOB_CONTEXTS.contains(&ctx)
         )
     };
 
@@ -219,6 +220,72 @@ async fn switch_profile(device_id: &str, profile: String) {
     {
         log::warn!("switchProfile (--process-message) falló: {e}");
     }
+}
+
+/// Estado de un gesto de giro en curso para un knob de navegación: cuánto se
+/// acumuló hasta ahora y un número de generación que identifica a este gesto.
+struct RotateState {
+    accumulated: i64,
+    generation: u64,
+}
+
+/// Gesto de giro en curso por knob de navegación (menú/submenú), por `context` —
+/// `context` es único por instancia de acción, así que distingue knob1 de knob2 sin
+/// ambigüedad.
+static ROTATE_STATE: std::sync::LazyLock<tokio::sync::Mutex<std::collections::HashMap<String, RotateState>>> =
+    std::sync::LazyLock::new(|| tokio::sync::Mutex::new(std::collections::HashMap::new()));
+
+/// Período de silencio que debe pasar, sin ningún tick nuevo del mismo knob, antes de
+/// ejecutar la navegación. El encoder físico genera un evento `dial_rotate` por cada
+/// detent que pasa, así que un solo gesto de giro (incluso media vuelta) dispara
+/// muchos ticks seguidos; sin esto cada uno saltaría un menú, y "media vuelta" saltaba
+/// 5, 6 o más de una sola pasada en vez de avanzar 1 sola posición. No aplica a knob3
+/// (volumen), que sí debe responder a cada tick de inmediato.
+const ROTATE_QUIET_PERIOD: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Acumula `step` en el gesto de giro en curso para este knob y (re)programa su
+/// resolución: si no llega ningún tick nuevo de este mismo knob durante
+/// `ROTATE_QUIET_PERIOD`, ejecuta `navigate_group`/`navigate_submenu` con UN solo paso
+/// (el signo de todo lo acumulado durante el gesto), sin importar cuántos detents
+/// pasaron. Si llega un tick nuevo antes de que se cumpla el período de silencio, este
+/// `generation` queda obsoleto y la tarea pendiente no hace nada al despertar — el
+/// tick nuevo ya programó la suya.
+async fn debounce_rotate(context: String, device: String, action: &'static str, step: i64) {
+    let generation = {
+        let mut state = ROTATE_STATE.lock().await;
+        let entry = state.entry(context.clone()).or_insert(RotateState {
+            accumulated: 0,
+            generation: 0,
+        });
+        entry.accumulated += step;
+        entry.generation = entry.generation.wrapping_add(1);
+        entry.generation
+    };
+
+    tokio::spawn(async move {
+        tokio::time::sleep(ROTATE_QUIET_PERIOD).await;
+        let total = {
+            let mut state = ROTATE_STATE.lock().await;
+            match state.get(&context) {
+                Some(entry) if entry.generation == generation => {
+                    let total = entry.accumulated;
+                    state.remove(&context);
+                    Some(total)
+                }
+                _ => None,
+            }
+        };
+        let Some(total) = total else { return };
+        let step = total.signum();
+        if step == 0 {
+            return;
+        }
+        match action {
+            "menu" => navigate_group(&device, step).await,
+            "submenu" => navigate_submenu(&device, step).await,
+            _ => {}
+        }
+    });
 }
 
 /// knob1: avanza/retrocede `step` posiciones entre los GRUPOS (menús principales)
@@ -370,6 +437,10 @@ impl openaction::ActionEventHandler for ActionEventHandler {
     }
 
     /// Girar el knob: avanza (derecha) o retrocede (izquierda) según el signo de ticks.
+    /// knob1/knob2 pasan por `debounce_rotate`, que junta todo el gesto de giro (por
+    /// ejemplo media vuelta entera) en 1 solo paso de menú en vez de uno por detent.
+    /// knob3 (volumen) no se debounce: cada tick debe sumar/restar de inmediato para
+    /// que girarlo rápido suba/baje el volumen rápido, como se espera.
     async fn dial_rotate(
         &self,
         event: DialRotateEvent,
@@ -387,8 +458,10 @@ impl openaction::ActionEventHandler for ActionEventHandler {
             return Ok(());
         }
         match action {
-            "menu" => navigate_group(&event.device, step).await,
-            "submenu" => navigate_submenu(&event.device, step).await,
+            "menu" => debounce_rotate(event.context.clone(), event.device.clone(), "menu", step).await,
+            "submenu" => {
+                debounce_rotate(event.context.clone(), event.device.clone(), "submenu", step).await
+            }
             "volume" => adjust_volume(step).await,
             _ => {}
         }

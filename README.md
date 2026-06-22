@@ -63,8 +63,11 @@ simular una combinación de teclas.
 
 Usa los Profiles nativos de OpenDeck (no un sistema de menús propio) y los cicla con los
 knobs: uno cicla "grupos" (definidos por un prefijo en el nombre del Profile, antes de
-`" - "`), el otro cicla "submenús" dentro de ese grupo. Pensado para no depender de tocar
-una pantalla para cambiar de set de acciones.
+`" - "`), el otro cicla "submenús" dentro de ese grupo. El tercer knob queda fijo como
+control de volumen general. Los tres se sincronizan siempre con lo configurado en el
+Profile "Default", y la navegación tiene debounce para que un gesto de giro (aunque
+dispare varios eventos del encoder) avance siempre 1 solo paso de menú. Pensado para no
+depender de tocar una pantalla para cambiar de set de acciones.
 
 ### `opendeck-key-macro`
 

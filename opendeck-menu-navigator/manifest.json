@@ -1,8 +1,8 @@
 {
   "Name": "Menu Navigator",
-  "Description": "Navega entre los Profiles de OpenDeck con los knobs: knob1 cicla entre menús principales, knob2 entre submenús (Profiles nombrados 'Menu - Submenu'). El ciclo se actualiza solo al crear o borrar Profiles. knob1/knob2 se sincronizan siempre con lo configurado en el Profile 'Default', así nunca hay que reasignarlos a mano en cada menú nuevo — el knob3 queda libre para una acción distinta por menú (ej. Volumen, incluida en este plugin: rotar=sube/baja, presión=mute). Incluye un property inspector para crear menús/submenús nuevos sin salir del plugin.",
+  "Description": "Navega entre los Profiles de OpenDeck con los knobs: knob1 cicla entre menús principales, knob2 entre submenús (Profiles nombrados 'Menu - Submenu'), knob3 sube/baja el volumen general (presión=mute). El ciclo se actualiza solo al crear o borrar Profiles. Los tres knobs se sincronizan siempre con lo configurado en el Profile 'Default', así nunca hay que reasignarlos a mano en cada menú nuevo. Incluye un property inspector para crear menús/submenús nuevos sin salir del plugin.",
   "Author": "community",
-  "Version": "1.1.8",
+  "Version": "1.1.10",
   "PluginUUID": "com.community.opendeck-menu-navigator",
   "CodePathLin": "opendeck-menu-navigator-linux",
   "CodePathMac": "opendeck-menu-navigator-mac",
