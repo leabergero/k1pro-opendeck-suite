@@ -1,5 +1,7 @@
 # K1 Pro OpenDeck Suite
 
+![K1 Pro OpenDeck Suite](docs/banner.png)
+
 Conjunto de plugins de [OpenDeck](https://github.com/nekename/OpenDeck) (la alternativa
 libre y multiplataforma al software de Elgato Stream Deck) creados para usar el
 **HOTSPOTEK / Mirabox Stream Dock K1 Pro** — un mando tipo stream-controller con **6 teclas
