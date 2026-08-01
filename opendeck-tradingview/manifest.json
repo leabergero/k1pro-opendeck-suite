@@ -1,0 +1,783 @@
+{
+  "Name": "TradingView",
+  "Description": "Atajos de TradingView (Gráfico, Indicadores y dibujos, Trading, Alertas, Watchlist/Analizador): cada tecla envía el atajo oficial de teclado (vía ydotool). Solo incluye combos fijos confirmados en tradingview.com/support/shortcuts — TradingView no permite asignar atajos personalizados.",
+  "Author": "community",
+  "Version": "1.1.0",
+  "PluginUUID": "com.community.opendeck-tradingview",
+  "CodePathLin": "opendeck-tradingview-linux",
+  "CodePathMac": "opendeck-tradingview-mac",
+  "CodePathWin": "opendeck-tradingview-win.exe",
+  "Icon": "assets/icon",
+  "Category": "TradingView",
+  "OS": [
+    {
+      "Platform": "linux"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "11.3"
+    },
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Actions": [
+    {
+      "Name": "Línea de tendencia",
+      "UUID": "com.community.opendeck-tradingview.trendline",
+      "Icon": "assets/icon_trendline",
+      "Tooltip": "Envía Alt+T (atajo oficial de la herramienta Línea de tendencia)",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon_trendline"
+        }
+      ]
+    },
+    {
+      "Name": "Línea horizontal",
+      "UUID": "com.community.opendeck-tradingview.horizontal",
+      "Icon": "assets/icon_horizontal",
+      "Tooltip": "Envía Alt+H (atajo oficial de la herramienta Línea horizontal)",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon_horizontal"
+        }
+      ]
+    },
+    {
+      "Name": "Rayo horizontal",
+      "UUID": "com.community.opendeck-tradingview.horizontalray",
+      "Icon": "assets/icon_horizontalray",
+      "Tooltip": "Envía Alt+J (atajo oficial de la herramienta Rayo horizontal)",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon_horizontalray"
+        }
+      ]
+    },
+    {
+      "Name": "Línea vertical",
+      "UUID": "com.community.opendeck-tradingview.vertical",
+      "Icon": "assets/icon_vertical",
+      "Tooltip": "Envía Alt+V (atajo oficial de la herramienta Línea vertical)",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon_vertical"
+        }
+      ]
+    },
+    {
+      "Name": "Cruce de líneas",
+      "UUID": "com.community.opendeck-tradingview.cross",
+      "Icon": "assets/icon_cross",
+      "Tooltip": "Envía Alt+C (atajo oficial de la herramienta Cruce de líneas)",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon_cross"
+        }
+      ]
+    },
+    {
+      "Name": "Retroceso de Fibonacci",
+      "UUID": "com.community.opendeck-tradingview.fib",
+      "Icon": "assets/icon_fib",
+      "Tooltip": "Envía Alt+F (atajo oficial de la herramienta Retroceso de Fibonacci)",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon_fib"
+        }
+      ]
+    },
+    {
+      "Name": "Rectángulo",
+      "UUID": "com.community.opendeck-tradingview.rectangle",
+      "Icon": "assets/icon_rectangle",
+      "Tooltip": "Envía Shift+Alt+R (atajo oficial de la herramienta Rectángulo)",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon_rectangle"
+        }
+      ]
+    },
+    {
+      "Name": "Búsqueda rápida",
+      "UUID": "com.community.opendeck-tradingview.busqueda_rapida",
+      "Icon": "assets/icon2_busqueda_rapida",
+      "Tooltip": "Envía ctrl+k",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_busqueda_rapida"
+        }
+      ]
+    },
+    {
+      "Name": "Abrir indicadores",
+      "UUID": "com.community.opendeck-tradingview.abrir_indicadores",
+      "Icon": "assets/icon2_abrir_indicadores",
+      "Tooltip": "Envía /",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_abrir_indicadores"
+        }
+      ]
+    },
+    {
+      "Name": "Abrir ventana de datos",
+      "UUID": "com.community.opendeck-tradingview.abrir_ventana_de_datos",
+      "Icon": "assets/icon2_abrir_ventana_de_datos",
+      "Tooltip": "Envía alt+d",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_abrir_ventana_de_datos"
+        }
+      ]
+    },
+    {
+      "Name": "Guardar diseño de gráfico",
+      "UUID": "com.community.opendeck-tradingview.guardar_diseno_de_grafico",
+      "Icon": "assets/icon2_guardar_diseno_de_grafico",
+      "Tooltip": "Envía ctrl+s",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_guardar_diseno_de_grafico"
+        }
+      ]
+    },
+    {
+      "Name": "Cambiar entre sesiones",
+      "UUID": "com.community.opendeck-tradingview.cambiar_entre_sesiones",
+      "Icon": "assets/icon2_cambiar_entre_sesiones",
+      "Tooltip": "Envía alt+shift+e",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_cambiar_entre_sesiones"
+        }
+      ]
+    },
+    {
+      "Name": "Mover gráfico 1 barra a la izquierda",
+      "UUID": "com.community.opendeck-tradingview.mover_grafico_1_barra_a_la_izquierda",
+      "Icon": "assets/icon2_mover_grafico_1_barra_a_la_izquierda",
+      "Tooltip": "Envía Left",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_mover_grafico_1_barra_a_la_izquierda"
+        }
+      ]
+    },
+    {
+      "Name": "Mover gráfico 1 barra a la derecha",
+      "UUID": "com.community.opendeck-tradingview.mover_grafico_1_barra_a_la_derecha",
+      "Icon": "assets/icon2_mover_grafico_1_barra_a_la_derecha",
+      "Tooltip": "Envía Right",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_mover_grafico_1_barra_a_la_derecha"
+        }
+      ]
+    },
+    {
+      "Name": "Aumentar",
+      "UUID": "com.community.opendeck-tradingview.aumentar",
+      "Icon": "assets/icon2_aumentar",
+      "Tooltip": "Envía ctrl+Up",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_aumentar"
+        }
+      ]
+    },
+    {
+      "Name": "Alejar",
+      "UUID": "com.community.opendeck-tradingview.alejar",
+      "Icon": "assets/icon2_alejar",
+      "Tooltip": "Envía ctrl+Down",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_alejar"
+        }
+      ]
+    },
+    {
+      "Name": "Reproducir reproducción/pausa",
+      "UUID": "com.community.opendeck-tradingview.reproducir_reproduccion_pausa",
+      "Icon": "assets/icon2_reproducir_reproduccion_pausa",
+      "Tooltip": "Envía shift+Down",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_reproducir_reproduccion_pausa"
+        }
+      ]
+    },
+    {
+      "Name": "Reproducir avance",
+      "UUID": "com.community.opendeck-tradingview.reproducir_avance",
+      "Icon": "assets/icon2_reproducir_avance",
+      "Tooltip": "Envía shift+Right",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_reproducir_avance"
+        }
+      ]
+    },
+    {
+      "Name": "Mover más a la izquierda",
+      "UUID": "com.community.opendeck-tradingview.mover_mas_a_la_izquierda",
+      "Icon": "assets/icon2_mover_mas_a_la_izquierda",
+      "Tooltip": "Envía ctrl+Left",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_mover_mas_a_la_izquierda"
+        }
+      ]
+    },
+    {
+      "Name": "Mover más a la derecha",
+      "UUID": "com.community.opendeck-tradingview.mover_mas_a_la_derecha",
+      "Icon": "assets/icon2_mover_mas_a_la_derecha",
+      "Tooltip": "Envía ctrl+Right",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_mover_mas_a_la_derecha"
+        }
+      ]
+    },
+    {
+      "Name": "Mover el gráfico a la primera barra",
+      "UUID": "com.community.opendeck-tradingview.mover_el_grafico_a_la_primera_barra",
+      "Icon": "assets/icon2_mover_el_grafico_a_la_primera_barra",
+      "Tooltip": "Envía alt+shift+Left",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_mover_el_grafico_a_la_primera_barra"
+        }
+      ]
+    },
+    {
+      "Name": "Mover el gráfico a la última barra",
+      "UUID": "com.community.opendeck-tradingview.mover_el_grafico_a_la_ultima_barra",
+      "Icon": "assets/icon2_mover_el_grafico_a_la_ultima_barra",
+      "Tooltip": "Envía alt+shift+Right",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_mover_el_grafico_a_la_ultima_barra"
+        }
+      ]
+    },
+    {
+      "Name": "Deshacer",
+      "UUID": "com.community.opendeck-tradingview.deshacer",
+      "Icon": "assets/icon2_deshacer",
+      "Tooltip": "Envía ctrl+z",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_deshacer"
+        }
+      ]
+    },
+    {
+      "Name": "Repetir",
+      "UUID": "com.community.opendeck-tradingview.repetir",
+      "Icon": "assets/icon2_repetir",
+      "Tooltip": "Envía ctrl+y",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_repetir"
+        }
+      ]
+    },
+    {
+      "Name": "Cambiar entre gráficos en diseños de gráficos múltiples",
+      "UUID": "com.community.opendeck-tradingview.cambiar_entre_graficos_en_disenos_de_gra",
+      "Icon": "assets/icon2_cambiar_entre_graficos_en_disenos_de_gra",
+      "Tooltip": "Envía Tab",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_cambiar_entre_graficos_en_disenos_de_gra"
+        }
+      ]
+    },
+    {
+      "Name": "Alternar maximización del gráfico",
+      "UUID": "com.community.opendeck-tradingview.alternar_maximizacion_del_grafico",
+      "Icon": "assets/icon2_alternar_maximizacion_del_grafico",
+      "Tooltip": "Envía alt+Return",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_alternar_maximizacion_del_grafico"
+        }
+      ]
+    },
+    {
+      "Name": "Añadir alerta",
+      "UUID": "com.community.opendeck-tradingview.anadir_alerta",
+      "Icon": "assets/icon2_anadir_alerta",
+      "Tooltip": "Envía alt+a",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_anadir_alerta"
+        }
+      ]
+    },
+    {
+      "Name": "Ir a la fecha",
+      "UUID": "com.community.opendeck-tradingview.ir_a_la_fecha",
+      "Icon": "assets/icon2_ir_a_la_fecha",
+      "Tooltip": "Envía alt+g",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_ir_a_la_fecha"
+        }
+      ]
+    },
+    {
+      "Name": "Añadir nota de texto para el símbolo",
+      "UUID": "com.community.opendeck-tradingview.anadir_nota_de_texto_para_el_simbolo",
+      "Icon": "assets/icon2_anadir_nota_de_texto_para_el_simbolo",
+      "Tooltip": "Envía alt+n",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_anadir_nota_de_texto_para_el_simbolo"
+        }
+      ]
+    },
+    {
+      "Name": "Guardar la imagen del gráfico",
+      "UUID": "com.community.opendeck-tradingview.guardar_la_imagen_del_grafico",
+      "Icon": "assets/icon2_guardar_la_imagen_del_grafico",
+      "Tooltip": "Envía alt+ctrl+s",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_guardar_la_imagen_del_grafico"
+        }
+      ]
+    },
+    {
+      "Name": "Copiar la imagen del gráfico",
+      "UUID": "com.community.opendeck-tradingview.copiar_la_imagen_del_grafico",
+      "Icon": "assets/icon2_copiar_la_imagen_del_grafico",
+      "Tooltip": "Envía shift+ctrl+s",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_copiar_la_imagen_del_grafico"
+        }
+      ]
+    },
+    {
+      "Name": "Copiar el enlace a la imagen del gráfico",
+      "UUID": "com.community.opendeck-tradingview.copiar_el_enlace_a_la_imagen_del_grafico",
+      "Icon": "assets/icon2_copiar_el_enlace_a_la_imagen_del_grafico",
+      "Tooltip": "Envía alt+s",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_copiar_el_enlace_a_la_imagen_del_grafico"
+        }
+      ]
+    },
+    {
+      "Name": "Restablecer visualización del gráfico",
+      "UUID": "com.community.opendeck-tradingview.restablecer_visualizacion_del_grafico",
+      "Icon": "assets/icon2_restablecer_visualizacion_del_grafico",
+      "Tooltip": "Envía alt+r",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_restablecer_visualizacion_del_grafico"
+        }
+      ]
+    },
+    {
+      "Name": "Escala de serie invertida",
+      "UUID": "com.community.opendeck-tradingview.escala_de_serie_invertida",
+      "Icon": "assets/icon2_escala_de_serie_invertida",
+      "Tooltip": "Envía alt+i",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_escala_de_serie_invertida"
+        }
+      ]
+    },
+    {
+      "Name": "Habilitar/deshabilitar la escala de la serie logarítmica",
+      "UUID": "com.community.opendeck-tradingview.habilitar_deshabilitar_la_escala_de_la_s",
+      "Icon": "assets/icon2_habilitar_deshabilitar_la_escala_de_la_s",
+      "Tooltip": "Envía alt+l",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_habilitar_deshabilitar_la_escala_de_la_s"
+        }
+      ]
+    },
+    {
+      "Name": "Habilitar/deshabilitar la escala de series porcentuales",
+      "UUID": "com.community.opendeck-tradingview.habilitar_deshabilitar_la_escala_de_seri",
+      "Icon": "assets/icon2_habilitar_deshabilitar_la_escala_de_seri",
+      "Tooltip": "Envía alt+p",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_habilitar_deshabilitar_la_escala_de_seri"
+        }
+      ]
+    },
+    {
+      "Name": "Añadir símbolo a la lista de seguimiento activa",
+      "UUID": "com.community.opendeck-tradingview.anadir_simbolo_a_la_lista_de_seguimiento",
+      "Icon": "assets/icon2_anadir_simbolo_a_la_lista_de_seguimiento",
+      "Tooltip": "Envía alt+w",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_anadir_simbolo_a_la_lista_de_seguimiento"
+        }
+      ]
+    },
+    {
+      "Name": "Añadir símbolo a lista de seguimiento…",
+      "UUID": "com.community.opendeck-tradingview.anadir_simbolo_a_lista_de_seguimiento",
+      "Icon": "assets/icon2_anadir_simbolo_a_lista_de_seguimiento",
+      "Tooltip": "Envía ctrl+alt+w",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_anadir_simbolo_a_lista_de_seguimiento"
+        }
+      ]
+    },
+    {
+      "Name": "Modo pantalla completa",
+      "UUID": "com.community.opendeck-tradingview.modo_pantalla_completa",
+      "Icon": "assets/icon2_modo_pantalla_completa",
+      "Tooltip": "Envía shift+f",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_modo_pantalla_completa"
+        }
+      ]
+    },
+    {
+      "Name": "Abrir/cerrar el ticket de órdenes",
+      "UUID": "com.community.opendeck-tradingview.abrir_cerrar_el_ticket_de_ordenes",
+      "Icon": "assets/icon2_abrir_cerrar_el_ticket_de_ordenes",
+      "Tooltip": "Envía shift+t",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_abrir_cerrar_el_ticket_de_ordenes"
+        }
+      ]
+    },
+    {
+      "Name": "Cursar orden de compra",
+      "UUID": "com.community.opendeck-tradingview.cursar_orden_de_compra",
+      "Icon": "assets/icon2_cursar_orden_de_compra",
+      "Tooltip": "Envía shift+b",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_cursar_orden_de_compra"
+        }
+      ]
+    },
+    {
+      "Name": "Cursar orden de venta",
+      "UUID": "com.community.opendeck-tradingview.cursar_orden_de_venta",
+      "Icon": "assets/icon2_cursar_orden_de_venta",
+      "Tooltip": "Envía shift+s",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_cursar_orden_de_venta"
+        }
+      ]
+    },
+    {
+      "Name": "Cursar orden limitada de compra",
+      "UUID": "com.community.opendeck-tradingview.cursar_orden_limitada_de_compra",
+      "Icon": "assets/icon2_cursar_orden_limitada_de_compra",
+      "Tooltip": "Envía shift+alt+b",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_cursar_orden_limitada_de_compra"
+        }
+      ]
+    },
+    {
+      "Name": "Cursar orden limitada de venta",
+      "UUID": "com.community.opendeck-tradingview.cursar_orden_limitada_de_venta",
+      "Icon": "assets/icon2_cursar_orden_limitada_de_venta",
+      "Tooltip": "Envía shift+alt+s",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_cursar_orden_limitada_de_venta"
+        }
+      ]
+    },
+    {
+      "Name": "Abrir/cerrar DOM",
+      "UUID": "com.community.opendeck-tradingview.abrir_cerrar_dom",
+      "Icon": "assets/icon2_abrir_cerrar_dom",
+      "Tooltip": "Envía shift+d",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_abrir_cerrar_dom"
+        }
+      ]
+    },
+    {
+      "Name": "Guardar cambios en el cuadro de diálogo Editar alerta",
+      "UUID": "com.community.opendeck-tradingview.guardar_cambios_en_el_cuadro_de_dialogo_",
+      "Icon": "assets/icon2_guardar_cambios_en_el_cuadro_de_dialogo_",
+      "Tooltip": "Envía ctrl+Return",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_guardar_cambios_en_el_cuadro_de_dialogo_"
+        }
+      ]
+    },
+    {
+      "Name": "Alerta/evento anterior",
+      "UUID": "com.community.opendeck-tradingview.alerta_evento_anterior",
+      "Icon": "assets/icon2_alerta_evento_anterior",
+      "Tooltip": "Envía Up",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_alerta_evento_anterior"
+        }
+      ]
+    },
+    {
+      "Name": "Seleccionar todas las alertas/eventos",
+      "UUID": "com.community.opendeck-tradingview.seleccionar_todas_las_alertas_eventos",
+      "Icon": "assets/icon2_seleccionar_todas_las_alertas_eventos",
+      "Tooltip": "Envía ctrl+a",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_seleccionar_todas_las_alertas_eventos"
+        }
+      ]
+    },
+    {
+      "Name": "Seleccionar alerta/evento anterior",
+      "UUID": "com.community.opendeck-tradingview.seleccionar_alerta_evento_anterior",
+      "Icon": "assets/icon2_seleccionar_alerta_evento_anterior",
+      "Tooltip": "Envía shift+Up",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_seleccionar_alerta_evento_anterior"
+        }
+      ]
+    },
+    {
+      "Name": "Eliminar alerta sin confirmación",
+      "UUID": "com.community.opendeck-tradingview.eliminar_alerta_sin_confirmacion",
+      "Icon": "assets/icon2_eliminar_alerta_sin_confirmacion",
+      "Tooltip": "Envía shift+Backspace",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_eliminar_alerta_sin_confirmacion"
+        }
+      ]
+    },
+    {
+      "Name": "Cambiar la lista de seguimiento",
+      "UUID": "com.community.opendeck-tradingview.cambiar_la_lista_de_seguimiento",
+      "Icon": "assets/icon2_cambiar_la_lista_de_seguimiento",
+      "Tooltip": "Envía shift+w",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_cambiar_la_lista_de_seguimiento"
+        }
+      ]
+    },
+    {
+      "Name": "Crear un nuevo análisis",
+      "UUID": "com.community.opendeck-tradingview.crear_un_nuevo_analisis",
+      "Icon": "assets/icon2_crear_un_nuevo_analisis",
+      "Tooltip": "Envía shift+n",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_crear_un_nuevo_analisis"
+        }
+      ]
+    },
+    {
+      "Name": "Añadir nueva columna",
+      "UUID": "com.community.opendeck-tradingview.anadir_nueva_columna",
+      "Icon": "assets/icon2_anadir_nueva_columna",
+      "Tooltip": "Envía shift+c",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_anadir_nueva_columna"
+        }
+      ]
+    },
+    {
+      "Name": "Maximizar analizador",
+      "UUID": "com.community.opendeck-tradingview.maximizar_analizador",
+      "Icon": "assets/icon2_maximizar_analizador",
+      "Tooltip": "Envía shift+m",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/icon2_maximizar_analizador"
+        }
+      ]
+    }
+  ]
+}
