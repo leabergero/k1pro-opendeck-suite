@@ -552,7 +552,7 @@ dependencies = [
 
 [[package]]
 name = "opendeck-k1pro"
-version = "3.4.5"
+version = "3.7.3"
 dependencies = [
  "data-url",
  "futures-lite",

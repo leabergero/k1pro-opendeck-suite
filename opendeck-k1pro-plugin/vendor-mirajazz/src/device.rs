@@ -408,9 +408,10 @@ impl Device {
         self.crt_cmd(b"LLUM", &[0x00, level.min(100)]).await
     }
 
-    /// Efecto de luz (LMOD + modo 0..15): 0=estático 1=respiración 2=gradiente 3=fuente
-    /// 4=onda 5=molino 6=onda v 7=fuegos 8=al toque 9=ripple 10=banda 11=pixel 12=halo
-    /// 13=torrente 14=grilla 15=juego. Se precede de RGBS (igual que el configurador).
+    /// Efecto de luz (LMOD + modo 0..15). TABLA REAL (del configurador oficial, verificada en
+    /// hardware — la del i18n estaba mal): 0=estático 1=gradiente 2=respiración 3=onda
+    /// 4=onda arriba-abajo 5=molino 6=fuente colorida 7=fuegos 8=banda(diagonal) 9=pixel
+    /// 10=al toque 11=halo 12=torrente 13=grilla 14=ripple 15=juego. Se precede de RGBS.
     pub async fn set_ring_effect(&self, mode: u8) -> Result<(), MirajazzError> {
         self.crt_cmd(b"RGBS", &[]).await?;
         self.crt_cmd(b"LMOD", &[0x00, mode.min(15)]).await
@@ -421,16 +422,28 @@ impl Device {
         self.crt_cmd(b"LSPD", &[0x00, speed]).await
     }
 
-    /// Color del anillo (COLOR): manda RGB y HSV juntos, como el firmware oficial.
-    /// switchValue=0x01 (igual que el COLOR del handshake que funciona).
+    /// Color del anillo (COLOR): color propio (monocromo), switchValue=0x01.
     pub async fn set_ring_color(&self, r: u8, g: u8, b: u8) -> Result<(), MirajazzError> {
+        self.set_ring_color_sw(0x01, r, g, b).await
+    }
+
+    /// COLOR con switchValue explícito. `sw=0x00` = paleta MULTICOLOR del firmware (rainbow:
+    /// los efectos usan su arcoíris interno), `sw=0x01` = color propio (monocromo). Confirmado
+    /// en hardware: el mismo LMOD se ve rainbow con sw=0 y de un color con sw=1.
+    pub async fn set_ring_color_sw(
+        &self,
+        sw: u8,
+        r: u8,
+        g: u8,
+        b: u8,
+    ) -> Result<(), MirajazzError> {
         let (h, s, v) = rgb_to_hsv(r, g, b);
         let s_byte = ((s as u16 * 255) / 100) as u8;
         let v_byte = ((v as u16 * 255) / 100) as u8;
         self.crt_cmd(b"RGBS", &[]).await?;
         self.crt_cmd(
             b"COLOR",
-            &[0x01, r, g, b, (h >> 8) as u8, (h & 0xff) as u8, s_byte, v_byte],
+            &[sw, r, g, b, (h >> 8) as u8, (h & 0xff) as u8, s_byte, v_byte],
         )
         .await
     }
@@ -741,41 +754,79 @@ impl Device {
     /// `write_output_report` ignora los writes PARCIALES en release (`debug_assert_eq!` es no-op),
     /// y un report truncado/desalineado produce justo el síntoma "glitch + desfase vertical".
     /// Por eso, si no se puede abrir el hidraw bloqueante, fallamos fuerte (no escribimos mal).
+    ///
+    /// El `write()` real corre en `spawn_blocking` con timeout, y el Mutex async se suelta ANTES
+    /// de esa llamada (solo protege abrir/clonar el fd). Motivo: si el USB se cuelga a mitad de
+    /// una escritura, un `write()` bloqueante sin timeout dentro de un `tokio::sync::Mutex` deja
+    /// ese hilo Y el mutex tomados para siempre — cualquier otra escritura futura (siguiente
+    /// imagen, keepalive) queda esperando ese lock indefinidamente, y el plugin entero deja de
+    /// responder (perillas, animaciones) hasta desenchufar físicamente el dispositivo. Con el
+    /// timeout, si el `write()` no vuelve en 5s invalidamos el fd y seguimos — el hilo bloqueado
+    /// queda huérfano en el pool de `spawn_blocking` (que tiene cientos de slots), pero el resto
+    /// del plugin sigue vivo y el próximo intento abre un fd nuevo.
     pub async fn write_data(&self, payload: &[u8]) -> Result<(), MirajazzError> {
         #[cfg(target_os = "linux")]
         {
             use std::io::Write;
-            let mut guard = self.blocking_fd.lock().await;
-            if guard.is_none() {
-                let path = find_vendor_hidraw(self.vid, self.pid).ok_or_else(|| {
-                    eprintln!("write_data: no encontré el hidraw del device (5548:1025). ¿udev?");
-                    MirajazzError::DeviceNotFoundError
-                })?;
-                let f = std::fs::OpenOptions::new()
-                    .read(true)
-                    .write(true)
-                    .open(&path)
-                    .map_err(|e| {
-                        eprintln!("write_data: no pude abrir {path} en O_RDWR ({e}). ¿permisos/udev?");
+
+            let mut dup = {
+                let mut guard = self.blocking_fd.lock().await;
+                if guard.is_none() {
+                    let path = find_vendor_hidraw(self.vid, self.pid).ok_or_else(|| {
+                        eprintln!("write_data: no encontré el hidraw del device (5548:1025). ¿udev?");
                         MirajazzError::DeviceNotFoundError
                     })?;
-                eprintln!("write_data: escritura BLOQUEANTE O_RDWR via {path}");
-                *guard = Some(f);
-            }
-            let f = guard.as_mut().unwrap();
-            // UN solo write() verificado. Un report HID NO se puede partir entre writes, así que
-            // un write parcial es irrecuperable: lo avisamos pero no reintentamos (reintentar
-            // mandaría un report nuevo y desincronizaría). En un fd bloqueante a hidraw esto no
-            // debería pasar nunca (el binario de pruebas nunca lo vio).
-            match f.write(payload) {
-                Ok(n) if n == payload.len() => Ok(()),
-                Ok(n) => {
-                    eprintln!("write_data: PARCIAL {n}/{} (irrecuperable, no se reintenta)", payload.len());
+                    let f = std::fs::OpenOptions::new()
+                        .read(true)
+                        .write(true)
+                        .open(&path)
+                        .map_err(|e| {
+                            eprintln!("write_data: no pude abrir {path} en O_RDWR ({e}). ¿permisos/udev?");
+                            MirajazzError::DeviceNotFoundError
+                        })?;
+                    eprintln!("write_data: escritura BLOQUEANTE O_RDWR via {path}");
+                    *guard = Some(f);
+                }
+                // dup(2) del fd: mismo archivo abierto, pero así soltamos el Mutex async antes
+                // de bloquear un hilo real con el write().
+                guard.as_ref().unwrap().try_clone().map_err(|e| {
+                    eprintln!("write_data: no pude duplicar el fd ({e})");
+                    MirajazzError::DeviceNotFoundError
+                })?
+            };
+
+            let payload_owned = payload.to_vec();
+            let payload_len = payload_owned.len();
+            let write_result = tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                tokio::task::spawn_blocking(move || dup.write(&payload_owned)),
+            )
+            .await;
+
+            match write_result {
+                // UN solo write() verificado. Un report HID NO se puede partir entre writes, así
+                // que un write parcial es irrecuperable: lo avisamos pero no reintentamos
+                // (reintentar mandaría un report nuevo y desincronizaría).
+                Ok(Ok(Ok(n))) if n == payload_len => Ok(()),
+                Ok(Ok(Ok(n))) => {
+                    eprintln!("write_data: PARCIAL {n}/{payload_len} (irrecuperable, no se reintenta)");
                     Ok(())
                 }
-                Err(e) => {
+                Ok(Ok(Err(e))) => {
                     eprintln!("write_data: error de escritura ({e}); reabro el fd la próxima");
-                    *guard = None;
+                    *self.blocking_fd.lock().await = None;
+                    Ok(())
+                }
+                Ok(Err(join_err)) => {
+                    eprintln!("write_data: la tarea de escritura falló ({join_err}); reabro el fd la próxima");
+                    *self.blocking_fd.lock().await = None;
+                    Ok(())
+                }
+                Err(_elapsed) => {
+                    eprintln!(
+                        "write_data: TIMEOUT de 5s escribiendo al device (¿USB colgado?); reabro el fd la próxima en vez de quedar trabado"
+                    );
+                    *self.blocking_fd.lock().await = None;
                     Ok(())
                 }
             }

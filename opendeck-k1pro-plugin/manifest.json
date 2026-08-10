@@ -2,7 +2,7 @@
   "Name": "Stream Dock K1 Pro",
   "Description": "Device support plugin for HOTSPOTEK / Mirabox Stream Dock K1 Pro (5548:1025, firmware V3 / CRT protocol)",
   "Author": "community",
-  "Version": "3.4.5",
+  "Version": "3.7.3",
   "PluginUUID": "com.community.opendeck-k1pro",
   "CodePathLin": "opendeck-k1pro-linux",
   "CodePathMac": "opendeck-k1pro-mac",
@@ -90,6 +90,26 @@
         "TriggerDescription": {
           "Rotate": "Avanza/retrocede la velocidad",
           "Push": "Avanza a la siguiente velocidad",
+          "Touch": "No usado",
+          "LongTouch": "No usado"
+        }
+      }
+    },
+    {
+      "Name": "K1 Pro: Animación RGB",
+      "UUID": "com.community.opendeck-k1pro.rgbanim",
+      "Icon": "assets/icon_effect",
+      "Tooltip": "Elegí un efecto del anillo de una lista (rainbow del firmware o animaciones por software) y se aplica al pulsar",
+      "PropertyInspectorPath": "pi/anim-v5.html",
+      "Controllers": ["Keypad", "Encoder"],
+      "States": [{ "Image": "assets/icon_effect", "TitleAlignment": "middle" }],
+      "Encoder": {
+        "layout": "assets/layout/sdplus.layout.json",
+        "Icon": "assets/icon_effect",
+        "StackColor": "#FF7AD9",
+        "TriggerDescription": {
+          "Rotate": "No usado",
+          "Push": "Aplica la animación elegida",
           "Touch": "No usado",
           "LongTouch": "No usado"
         }

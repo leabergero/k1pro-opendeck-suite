@@ -1,4 +1,4 @@
-use device::{handle_error, handle_set_image_no_flush};
+use device::{flush_pending, handle_error, handle_set_image_no_flush};
 use mirajazz::device::Device;
 use openaction::*;
 use std::time::Duration;
@@ -10,6 +10,7 @@ use watcher::watcher_task;
 #[cfg(not(target_os = "windows"))]
 use tokio::signal::unix::{SignalKind, signal};
 
+mod anim;
 mod device;
 mod inputs;
 mod mappings;
@@ -57,6 +58,116 @@ const FLUSH_DEBOUNCE_MS: u64 = 40;
 pub static CYCLE_IDX: LazyLock<RwLock<HashMap<String, i64>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
+/// Token de la animación software en curso (una a la vez para todo el device). Activar otra
+/// animación —o cualquier acción RGB manual— cancela la anterior con este token.
+pub static ANIM_TOKEN: LazyLock<Mutex<Option<CancellationToken>>> =
+    LazyLock::new(|| Mutex::new(None));
+
+/// Cancela la animación software en curso (si hay).
+async fn stop_anim() {
+    if let Some(tok) = ANIM_TOKEN.lock().await.take() {
+        tok.cancel();
+    }
+}
+
+/// Lista para el modo "ciclar" de la acción Animación RGB: todas las de firmware y después
+/// las software, en el mismo orden que el selector del property inspector (pi/anim.html).
+const ANIM_CYCLE: [&str; 28] = [
+    "fw:1", "fw:2", "fw:3", "fw:4", "fw:5", "fw:6", "fw:7", "fw:8", "fw:9", "fw:10", "fw:11",
+    "fw:12", "fw:13", "fw:14", "fw:15", "sw:1", "sw:2", "sw:3", "sw:4", "sw:5", "sw:6", "sw:7",
+    "sw:8", "sw:9", "sw:10", "sw:11", "sw:12", "sw:13",
+];
+
+/// Resuelve el device (el del evento o el único conectado) y activa la animación según la
+/// config del property inspector: `anim` = "fw:<lmod>" | "sw:<id>" | "cycle" (cada pulsación
+/// pasa a la siguiente de ANIM_CYCLE; `step` permite avanzar/retroceder de a varias con el
+/// giro de knob). Colores, solo efectos de firmware: `colormode` = "rainbow" (default) |
+/// "custom" + `fxcolor` (COLOR sw=1). NO hay color de fondo/letras separado: BASECO es
+/// inerte en este firmware (validado en hardware 2026-07-19, k1pro_letras_test2).
+async fn handle_anim(device_key: &str, settings: &openaction::SettingsValue, step: i64) {
+    let device_id = {
+        let devices = DEVICES.read().await;
+        if devices.contains_key(device_key) {
+            device_key.to_string()
+        } else {
+            match devices.keys().next() {
+                Some(k) => k.clone(),
+                None => {
+                    log::warn!("animación RGB sin device conectado");
+                    return;
+                }
+            }
+        }
+    };
+
+    // Log de diagnóstico: exactamente qué settings llegan en cada pulsación (si acá no
+    // aparece "cycle"/colores que el PI muestra, el problema es el guardado del PI, no esto).
+    log::info!("rgbanim settings: {}", settings);
+
+    let mut spec = settings
+        .get("anim")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if spec == "cycle" {
+        let mut map = CYCLE_IDX.write().await;
+        let idx = map.entry(format!("{device_id}:animcycle")).or_insert(0);
+        spec = ANIM_CYCLE[wrap_idx(*idx, ANIM_CYCLE.len())].to_string();
+        *idx += step;
+        log::info!("Ciclo de animación → {}", spec);
+    }
+
+    // Cancelar la animación anterior y registrar la nueva BAJO EL MISMO LOCK. Antes se hacía
+    // stop_anim() suelto y después se guardaba el token nuevo: si dos pulsaciones entraban
+    // casi juntas (ciclando rápido), la segunda podía pisar el token de la primera SIN
+    // cancelarla → loop huérfano corriendo para siempre (síntoma real: fuegos artificiales
+    // "se vuelve celeste/blanco" a los 1.5 s, era la bandera vieja repintando el COLOR).
+    let mut anim_guard = ANIM_TOKEN.lock().await;
+    if let Some(tok) = anim_guard.take() {
+        tok.cancel();
+    }
+    if let Some(lmod) = spec.strip_prefix("fw:").and_then(|s| s.parse::<u8>().ok()) {
+        let fx = match settings.get("colormode").and_then(|v| v.as_str()) {
+            Some("custom") => settings
+                .get("fxcolor")
+                .and_then(|v| v.as_str())
+                .and_then(parse_hex_rgb),
+            _ => None, // rainbow multicolor del firmware
+        };
+        log::info!("Anim firmware lmod={} fx={:?}", lmod, fx);
+        anim::apply_firmware(&device_id, lmod, fx).await;
+    } else if let Some(sid) = spec.strip_prefix("sw:").and_then(|s| s.parse::<u32>().ok()) {
+        log::info!("Anim software sw:{} (los colores del PI no aplican a estas)", sid);
+        let token = CancellationToken::new();
+        *anim_guard = Some(token.clone());
+        let tracker = TRACKER.lock().await.clone();
+        tracker.spawn(anim::run_soft(sid, device_id, token));
+    } else if spec == "custom" {
+        // Custom: efecto de firmware elegido + 2 colores que alternan cada 1.5 s.
+        // (Sin "letras": el firmware no tiene capa de fondo separada, BASECO inerte.)
+        let lmod = settings
+            .get("customfx")
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.parse::<u8>().ok())
+            .unwrap_or(8); // banda diagonal por defecto
+        let ca = settings
+            .get("custa")
+            .and_then(|v| v.as_str())
+            .and_then(parse_hex_rgb)
+            .unwrap_or((0x75, 0xAA, 0xDB));
+        let cb = settings
+            .get("custb")
+            .and_then(|v| v.as_str())
+            .and_then(parse_hex_rgb)
+            .unwrap_or((255, 255, 255));
+        log::info!("Anim custom lmod={} efectoA={:?} efectoB={:?}", lmod, ca, cb);
+        let token = CancellationToken::new();
+        *anim_guard = Some(token.clone());
+        let tracker = TRACKER.lock().await.clone();
+        tracker.spawn(anim::run_two_color(lmod, ca, cb, device_id, token));
+    }
+}
+
 /// Módulo "matemático" (siempre da resultado en [0, len)), a diferencia de `%` en Rust que
 /// puede devolver negativo. Lo necesita el giro de knob hacia atrás (step negativo).
 fn wrap_idx(idx: i64, len: usize) -> usize {
@@ -87,7 +198,8 @@ const COLOR_PALETTE: [(u8, u8, u8); 16] = [
 /// Niveles de brillo del ciclo (0-100).
 const BRIGHT_LEVELS: [u8; 5] = [20, 40, 60, 80, 100];
 
-/// Cantidad de efectos soportados por el firmware (0=estático … 6=onda).
+/// Cantidad de efectos del ciclo "Efecto RGB" (0=estático … 6=fuente colorida). El firmware
+/// soporta 0..15; ver la tabla real en set_ring_effect. La acción "Animación RGB" da los 15.
 const EFFECT_COUNT: usize = 7;
 
 /// Niveles de velocidad del ciclo (1=lento … 10=rápido).
@@ -137,7 +249,7 @@ impl openaction::GlobalEventHandler for GlobalEventHandler {
 
         if let Some(device) = DEVICES.read().await.get(&event.device) {
             // Acumular la imagen en el cache del device SIN hacer flush todavía.
-            handle_set_image_no_flush(device, event)
+            handle_set_image_no_flush(device, &id, event)
                 .await
                 .map_err(async |err| handle_error(&id, err).await)
                 .ok();
@@ -195,7 +307,8 @@ impl openaction::GlobalEventHandler for GlobalEventHandler {
 
                 if !STANDALONE.read().await.get(&flush_id).copied().unwrap_or(false) {
                     if let Some(device) = DEVICES.read().await.get(&flush_id) {
-                        if let Err(e) = device.flush().await {
+                        // Procesa el último frame pendiente de cada botón y flushea (una sola vez).
+                        if let Err(e) = flush_pending(device, &flush_id).await {
                             handle_error(&flush_id, e).await;
                         }
                     }
@@ -314,6 +427,15 @@ impl openaction::ActionEventHandler for ActionEventHandler {
             return Ok(());
         }
 
+        // Acción de animación: efecto fijo elegido en el PI, o modo "cycle" (cada pulsación
+        // pasa a la siguiente animación de la lista).
+        if action == "rgbanim" {
+            handle_anim(&event.device, &event.payload.settings, 1).await;
+            return Ok(());
+        }
+        // Cualquier otra acción RGB manual detiene la animación en curso.
+        stop_anim().await;
+
         let devices = DEVICES.read().await;
         // El device del evento, o el único conectado si OpenDeck no lo especifica.
         let device = devices
@@ -355,6 +477,12 @@ impl openaction::ActionEventHandler for ActionEventHandler {
             return Ok(());
         }
 
+        if action == "rgbanim" {
+            handle_anim(&event.device, &event.payload.settings, 1).await;
+            return Ok(());
+        }
+        stop_anim().await;
+
         let devices = DEVICES.read().await;
         let device = devices
             .get(&event.device)
@@ -383,6 +511,22 @@ impl openaction::ActionEventHandler for ActionEventHandler {
         if !action.starts_with("rgb") || event.payload.ticks == 0 {
             return Ok(());
         }
+        // Girar un knob con rgbanim: en modo "cycle" avanza/retrocede animaciones según el
+        // giro; con un efecto fijo elegido no hace nada (reiniciarlo por tick sería molesto).
+        if action == "rgbanim" {
+            let is_cycle =
+                event.payload.settings.get("anim").and_then(|v| v.as_str()) == Some("cycle");
+            if is_cycle {
+                handle_anim(
+                    &event.device,
+                    &event.payload.settings,
+                    event.payload.ticks as i64,
+                )
+                .await;
+            }
+            return Ok(());
+        }
+        stop_anim().await;
 
         let devices = DEVICES.read().await;
         let device = devices
@@ -403,6 +547,12 @@ impl openaction::ActionEventHandler for ActionEventHandler {
 }
 
 async fn shutdown() {
+    // Cortar la animación software en curso: su loop corre en el TRACKER y si queda vivo,
+    // tracker.wait() no termina nunca y el proceso queda ZOMBIE tras cerrarse OpenDeck
+    // (visto en hardware: 4 procesos de versiones viejas pintando el anillo a la vez,
+    // saboteando todas las pruebas de color).
+    stop_anim().await;
+
     let tokens = TOKENS.write().await;
 
     for (_, token) in tokens.iter() {
@@ -460,7 +610,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     log::info!("Waiting for tasks to finish");
 
     tracker.close();
-    tracker.wait().await;
+    // Red de seguridad anti-zombie: si alguna tarea queda colgada (p.ej. un write
+    // bloqueante al hidraw), salir igual en vez de vivir para siempre.
+    if tokio::time::timeout(Duration::from_secs(5), tracker.wait())
+        .await
+        .is_err()
+    {
+        log::warn!("Tareas colgadas tras 5s de shutdown; salida forzada");
+        exit(0);
+    }
 
     log::info!("Tasks are finished, exiting now");
 

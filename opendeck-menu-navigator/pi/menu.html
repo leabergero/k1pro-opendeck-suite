@@ -6,12 +6,14 @@
         let context = null;
         let websocket = null;
         let actionKind = null; // "menu" o "submenu"
+        let settings = {};
 
         function connectElgatoStreamDeckSocket(inPort, inPropertyInspectorUUID, inRegisterEvent, inInfo, inActionInfo) {
             websocket = new WebSocket("ws://localhost:" + inPort);
             inActionInfo = JSON.parse(inActionInfo);
             context = inActionInfo.context;
             actionKind = inActionInfo.action.endsWith(".submenu") ? "submenu" : "menu";
+            settings = (inActionInfo.payload && inActionInfo.payload.settings) || {};
 
             document.getElementById("title").textContent =
                 actionKind === "submenu" ? "Navegador de Submenú (knob2)" : "Navegador de Menú (knob1)";
@@ -21,6 +23,12 @@
                     : "Crear menú nuevo (ej. 'Excel' o 'Excel - Fórmulas' si ya querés que tenga submenús)";
             document.getElementById("newName").placeholder =
                 actionKind === "submenu" ? "Gráficos" : "Excel - Fórmulas";
+
+            if (actionKind === "submenu") {
+                document.getElementById("tapSection").style.display = "block";
+                document.getElementById("tap2Action").value = settings.tap2Action || "monitors_off";
+                document.getElementById("tap3Action").value = settings.tap3Action || "shutdown";
+            }
 
             websocket.onopen = () => {
                 websocket.send(JSON.stringify({
@@ -57,6 +65,15 @@
             }
         }
 
+        function setTapAction(key, value) {
+            settings[key] = value;
+            websocket.send(JSON.stringify({
+                event: "setSettings",
+                context: context,
+                payload: settings,
+            }));
+        }
+
         function createProfile() {
             const input = document.getElementById("newName");
             const name = input.value.trim();
@@ -81,6 +98,10 @@
         }
         button { background: #555; color: #eee; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; }
         button:hover { background: #666; }
+        select {
+            width: 100%; padding: 6px; border-radius: 4px; border: 1px solid #555;
+            background: #1e1e1e; color: #eee; box-sizing: border-box;
+        }
         ul { margin: 4px 0; padding-left: 18px; font-size: 12px; max-height: 140px; overflow-y: auto; }
         .diag-row { font-size: 12px; color: #aaa; margin-bottom: 4px; }
         .status { font-size: 12px; color: #6cf; margin-top: 10px; min-height: 16px; }
@@ -98,6 +119,37 @@
     </div>
 
     <hr>
+
+    <div id="tapSection" style="display:none;">
+        <div class="item">
+            <span class="label">Doble toque (2 veces seguidas)</span>
+            <select id="tap2Action" onchange="setTapAction('tap2Action', this.value)">
+                <option value="monitors_off">Apagar monitores (sesión sigue corriendo)</option>
+                <option value="lock">Bloquear pantalla</option>
+                <option value="suspend">Suspender</option>
+                <option value="reboot">Reiniciar</option>
+                <option value="shutdown">Apagar la PC</option>
+                <option value="none">Ninguna</option>
+            </select>
+        </div>
+        <div class="item">
+            <span class="label">Triple toque (3 veces o más, seguidas)</span>
+            <select id="tap3Action" onchange="setTapAction('tap3Action', this.value)">
+                <option value="shutdown">Apagar la PC</option>
+                <option value="monitors_off">Apagar monitores (sesión sigue corriendo)</option>
+                <option value="lock">Bloquear pantalla</option>
+                <option value="suspend">Suspender</option>
+                <option value="reboot">Reiniciar</option>
+                <option value="none">Ninguna</option>
+            </select>
+        </div>
+        <p style="font-size:11px;color:#888;margin-top:-6px;">
+            El toque simple (1 vez) mantiene siempre la función original: ir al primer submenú del grupo activo.
+            Para que 2 o 3 toques cuenten como ráfaga, hay que darlos RÁPIDO y seguidos
+            (menos de 0,6s entre uno y el otro), como un doble-click de mouse — no esperar entre ellos.
+        </p>
+        <hr>
+    </div>
 
     <div class="item">
         <span class="label" id="createLabel">Crear nuevo</span>

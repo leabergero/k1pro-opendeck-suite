@@ -19,10 +19,18 @@ static ANIM_TOKENS: LazyLock<RwLock<HashMap<String, CancellationToken>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 static TRACKER: LazyLock<Mutex<TaskTracker>> = LazyLock::new(|| Mutex::new(TaskTracker::new()));
 
-/// Algunos GIFs declaran delay=0 en algún frame ("tan rápido como se pueda"); los
-/// navegadores tratan eso como ~20ms por convención. Sin este piso, esos frames
-/// inundarían al driver del dispositivo sin pausa.
-const MIN_FRAME_DELAY_MS: u64 = 20;
+/// Piso de delay entre frames. Además del caso "GIF declara delay=0" (que los navegadores
+/// tratan como ~20ms por convención), este piso mitiga un bug confirmado del CORE de
+/// OpenDeck (no nuestro): acciones que llaman `setImage` muy seguido hacen que el proceso
+/// `opendeck` entre en un loop de asignación de memoria (memfd_create/mmap/munmap) que
+/// nunca se asienta y termina saturando la CPU hasta tildar toda la app — ver
+/// https://github.com/nekename/OpenDeck/issues/408 (relacionado:
+/// https://github.com/nekename/OpenDeck/issues/249). Confirmado en hardware: con GIFs a su
+/// delay nativo (mínimo previo 20ms = hasta 50 fps, y varios GIFs a la vez en un mismo
+/// perfil suman aún más `setImage`/seg) el core se tildaba en 1-5 min; con este piso más
+/// alto, 9+ min sin señales de cuelgue. No arregla el bug de OpenDeck, solo evita
+/// dispararlo — sacar este piso (o bajarlo) si upstream lo corrige.
+const MIN_FRAME_DELAY_MS: u64 = 150;
 
 struct DecodedFrame {
     data_url: String,

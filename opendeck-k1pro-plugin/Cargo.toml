@@ -1,6 +1,6 @@
 [package]
 name = "opendeck-k1pro"
-version = "3.4.5"
+version = "3.7.3"
 edition = "2024"
 
 [dependencies]

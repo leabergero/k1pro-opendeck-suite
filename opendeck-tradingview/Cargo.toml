@@ -1,0 +1,10 @@
+[package]
+name = "opendeck-tradingview"
+version = "1.1.0"
+edition = "2024"
+
+[dependencies]
+log = "0.4.27"
+openaction = "1.1.5"
+simplelog = "0.12.2"
+tokio = { version = "1.44.2", features = ["full"] }

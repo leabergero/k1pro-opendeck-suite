@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { font-family: sans-serif; font-size: 13px; padding: 10px; color: #ddd; background: #2d2d2d; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    label { width: 70px; }
+    select { flex: 1; padding: 4px; }
+    input[type="color"] { width: 48px; height: 26px; padding: 0; border: none; background: none; }
+    small { color: #999; }
+    optgroup { color: #ffd228; }
+    option { color: #ddd; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <label>Animación</label>
+    <select id="anim">
+      <option value="cycle">⟳ Ciclar todas (cada pulsación: siguiente)</option>
+      <option value="custom">🎨 Custom: efecto + 2 colores alternando</option>
+      <optgroup label="Firmware (rainbow multicolor)">
+        <option value="fw:1">Gradiente rainbow</option>
+        <option value="fw:2">Respiración</option>
+        <option value="fw:3">Onda</option>
+        <option value="fw:4">Onda arriba-abajo</option>
+        <option value="fw:5">Molino</option>
+        <option value="fw:6">Fuente colorida</option>
+        <option value="fw:7">Fuegos artificiales</option>
+        <option value="fw:8">Banda (diagonal)</option>
+        <option value="fw:9">Pixel (matrix)</option>
+        <option value="fw:10">Al toque (reactivo)</option>
+        <option value="fw:11">Halo</option>
+        <option value="fw:12">Torrente</option>
+        <option value="fw:13">Grilla</option>
+        <option value="fw:14">Ripple</option>
+        <option value="fw:15">Juego (WASD)</option>
+      </optgroup>
+      <optgroup label="Software (animadas por el plugin)">
+        <option value="sw:1">Arcoíris suave</option>
+        <option value="sw:2">Bandera Argentina</option>
+        <option value="sw:13">Bandera banda diagonal (celeste/blanco)</option>
+        <option value="sw:3">Latido</option>
+        <option value="sw:4">Fuego</option>
+        <option value="sw:5">Sirena policial</option>
+        <option value="sw:6">Océano</option>
+        <option value="sw:7">Estroboscópico</option>
+        <option value="sw:8">Tormenta eléctrica</option>
+        <option value="sw:9">Fiesta disco</option>
+        <option value="sw:10">Amanecer / atardecer</option>
+        <option value="sw:11">Neón cyberpunk</option>
+        <option value="sw:12">Miami</option>
+      </optgroup>
+    </select>
+  </div>
+
+  <!-- Color para efectos de FIRMWARE (fw:* y ciclar) -->
+  <div class="row fwrow">
+    <label>Color</label>
+    <select id="colormode">
+      <option value="rainbow">Multicolor (rainbow)</option>
+      <option value="custom">Color propio</option>
+    </select>
+  </div>
+  <div class="row fwrow" id="fxrow" style="display:none">
+    <label>Efecto</label>
+    <input type="color" id="fxcolor" value="#ff0000" />
+  </div>
+
+  <!-- Config del modo CUSTOM (efecto + 2 colores alternando) -->
+  <div class="row customrow" style="display:none">
+    <label>Efecto</label>
+    <select id="customfx">
+      <option value="1">Gradiente</option>
+      <option value="2">Respiración</option>
+      <option value="3">Onda</option>
+      <option value="4">Onda arriba-abajo</option>
+      <option value="5">Molino</option>
+      <option value="6">Fuente colorida</option>
+      <option value="7">Fuegos artificiales</option>
+      <option value="8" selected>Banda (diagonal)</option>
+      <option value="9">Pixel (matrix)</option>
+      <option value="10">Al toque (reactivo)</option>
+      <option value="11">Halo</option>
+      <option value="12">Torrente</option>
+      <option value="13">Grilla</option>
+      <option value="14">Ripple</option>
+      <option value="15">Juego (WASD)</option>
+    </select>
+  </div>
+  <div class="row customrow" style="display:none">
+    <label>Color A</label>
+    <input type="color" id="custa" value="#75aadb" />
+    <small>alterna con B cada 1.5 s</small>
+  </div>
+  <div class="row customrow" style="display:none">
+    <label>Color B</label>
+    <input type="color" id="custb" value="#ffffff" />
+  </div>
+
+  <small>"⟳ Ciclar": cada pulsación pasa a la siguiente animación (girar el knob también).
+  "🎨 Custom": el efecto elegido con el color alternando entre A y B. Nota: este teclado
+  tiene UNA capa de color global — no existe un color de fondo/letras separado (limitación
+  del firmware, verificada en hardware). Las animaciones software traen su propio color.</small>
+
+  <script>
+    let ws, ctx, settings = {};
+    const $ = (id) => document.getElementById(id);
+    const anim = $("anim"), colormode = $("colormode"), fxcolor = $("fxcolor");
+    const customfx = $("customfx"), custa = $("custa"), custb = $("custb");
+    function refresh() {
+      const isCustom = anim.value === "custom";
+      const isFw = anim.value.startsWith("fw:") || anim.value === "cycle";
+      for (const el of document.querySelectorAll(".customrow"))
+        el.style.display = isCustom ? "flex" : "none";
+      for (const el of document.querySelectorAll(".fwrow"))
+        el.style.display = isFw ? "flex" : "none";
+      $("fxrow").style.display = isFw && colormode.value === "custom" ? "flex" : "none";
+    }
+    function save() {
+      settings.anim = anim.value;
+      settings.colormode = colormode.value;
+      settings.fxcolor = fxcolor.value;
+      settings.customfx = customfx.value;
+      settings.custa = custa.value;
+      settings.custb = custb.value;
+      refresh();
+      if (ws && ws.readyState === 1)
+        ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: settings }));
+    }
+    for (const el of [anim, colormode, fxcolor, customfx, custa, custb])
+      el.addEventListener("change", save);
+    function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+      ctx = uuid;
+      try { settings = JSON.parse(actionInfo).payload.settings || {}; } catch (e) { settings = {}; }
+      if (settings.anim !== undefined) anim.value = settings.anim;
+      if (settings.colormode !== undefined) colormode.value = settings.colormode;
+      if (settings.fxcolor !== undefined) fxcolor.value = settings.fxcolor;
+      if (settings.customfx !== undefined) customfx.value = settings.customfx;
+      if (settings.custa !== undefined) custa.value = settings.custa;
+      if (settings.custb !== undefined) custb.value = settings.custb;
+      refresh();
+      ws = new WebSocket("ws://127.0.0.1:" + port);
+      ws.onopen = () => ws.send(JSON.stringify({ event: registerEvent, uuid: uuid }));
+    }
+  </script>
+</body>
+</html>

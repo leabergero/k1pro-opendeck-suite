@@ -2,7 +2,7 @@
   "Name": "GIF Player",
   "Description": "Reproduce un archivo .gif animado en una tecla, frame por frame, a su velocidad nativa, y opcionalmente ejecuta una acción al pulsarla (URL, comando o combinación de teclas). Funciona con cualquier dispositivo OpenDeck (no es específico de un hardware).",
   "Author": "community",
-  "Version": "1.1.0",
+  "Version": "1.2.0",
   "PluginUUID": "com.community.opendeck-gif-player",
   "CodePathLin": "opendeck-gif-player-linux",
   "CodePathMac": "opendeck-gif-player-mac",

@@ -125,15 +125,16 @@ struct SwitchProfileEvent<'a> {
 }
 
 /// Contexts de slider (knob) fijos para este device: 0=knob1 (menú), 1=knob2
-/// (submenú). El knob3 ("Encoder.2.0") queda deliberadamente afuera para que cada
-/// Profile pueda tener su propia acción ahí (volumen en uno, brillo en otro, etc.).
-const MENU_KNOB_CONTEXTS: [&str; 2] = ["Encoder.0.0", "Encoder.1.0"];
+/// (submenú), 2=knob3 (volumen). Los tres se sincronizan siempre desde el Profile
+/// "Default", para que el volumen no quede pisado por accidente al editar un
+/// Profile individual y siempre responda igual sin importar el menú/submenú activo.
+const SYNCED_KNOB_CONTEXTS: [&str; 3] = ["Encoder.0.0", "Encoder.1.0", "Encoder.2.0"];
 
-/// Sobrescribe los sliders de `target_profile` en disco para que knob1/knob2 sean una
-/// copia exacta de los que tiene el Profile "Default" EN ESTE MOMENTO — así nunca se
-/// desincronizan ni hace falta volver a asignarlos a mano en cada Profile nuevo: basta
-/// con configurarlos una vez en Default y de ahí se propagan solos en cada cambio de
-/// menú/submenú. El resto de `sliders` (knob3) y todo `keys` del target no se toca.
+/// Sobrescribe los sliders de `target_profile` en disco para que knob1/knob2/knob3
+/// sean una copia exacta de los que tiene el Profile "Default" EN ESTE MOMENTO — así
+/// nunca se desincronizan ni hace falta volver a asignarlos a mano en cada Profile
+/// nuevo: basta con configurarlos una vez en Default y de ahí se propagan solos en
+/// cada cambio de menú/submenú. Todo `keys` del target no se toca.
 fn sync_menu_knobs(device_id: &str, target_profile: &str) {
     if target_profile == "Default" {
         return;
@@ -142,7 +143,7 @@ fn sync_menu_knobs(device_id: &str, target_profile: &str) {
     let is_menu_knob = |s: &serde_json::Value| {
         matches!(
             s.get("context").and_then(|c| c.as_str()),
-            Some(ctx) if MENU_KNOB_CONTEXTS.contains(&ctx)
+            Some(ctx) if SYNCED_KNOB_CONTEXTS.contains(&ctx)
         )
     };
 
@@ -211,14 +212,126 @@ async fn switch_profile(device_id: &str, profile: String) {
     let Ok(json) = serde_json::to_string(&ev) else {
         return;
     };
-    if let Err(e) = tokio::process::Command::new("opendeck")
-        .arg("--process-message")
-        .arg(json)
+    if !forward_via_dbus(&json).await {
+        // Fallback: si DBus no está (otra sesión, gdbus ausente), el binario sigue
+        // funcionando aunque tarde. Peor lento que sin cambiar de Profile.
+        if let Err(e) = tokio::process::Command::new("opendeck")
+            .arg("--process-message")
+            .arg(&json)
+            .status()
+            .await
+        {
+            log::warn!("switchProfile (--process-message) falló: {e}");
+        }
+    }
+}
+
+/// El reenvío de `--process-message` funciona porque OpenDeck es una app Tauri de
+/// instancia única, pero pagarlo lanzando el binario cuesta carísimo: arranca GTK/WebKit
+/// entero solo para pasar el mensaje y recién ahí sale. Medido en este equipo: **4,2-4,6 s
+/// por cada cambio de Profile**, que era todo el retardo que se sentía al girar el knob.
+///
+/// El plugin single-instance de Tauri v2 expone ese MISMO reenvío en el bus de sesión
+/// (`ExecuteCallback(argv, cwd)`), así que se le manda el argv directo al proceso que ya
+/// está corriendo, sin arrancar nada: **25 ms medidos**, mismo efecto exacto. Se usa
+/// `gdbus` (glib, ya instalado) en vez de sumar una dependencia de DBus al plugin.
+async fn forward_via_dbus(json: &str) -> bool {
+    // GVariant escapa las strings igual que JSON, así que serializar el JSON como string
+    // JSON da un literal GVariant válido — es lo que mete las comillas internas escapadas.
+    let Ok(quoted) = serde_json::to_string(json) else {
+        return false;
+    };
+    let argv = format!("[\"opendeck\", \"--process-message\", {quoted}]");
+
+    match tokio::process::Command::new("/usr/bin/gdbus")
+        .args([
+            "call",
+            "--session",
+            "--dest",
+            "me.amankhanna.opendeck.SingleInstance",
+            "--object-path",
+            "/me/amankhanna/opendeck/SingleInstance",
+            "--method",
+            "org.SingleInstance.DBus.ExecuteCallback",
+            &argv,
+            "/",
+        ])
+        .stdout(std::process::Stdio::null())
         .status()
         .await
     {
-        log::warn!("switchProfile (--process-message) falló: {e}");
+        Ok(s) if s.success() => true,
+        other => {
+            log::warn!("switchProfile por DBus falló ({other:?}), caigo al binario");
+            false
+        }
     }
+}
+
+/// Estado de un gesto de giro en curso para un knob de navegación: cuánto se
+/// acumuló hasta ahora y un número de generación que identifica a este gesto.
+struct RotateState {
+    accumulated: i64,
+    generation: u64,
+}
+
+/// Gesto de giro en curso por knob de navegación (menú/submenú), por `context` —
+/// `context` es único por instancia de acción, así que distingue knob1 de knob2 sin
+/// ambigüedad.
+static ROTATE_STATE: std::sync::LazyLock<tokio::sync::Mutex<std::collections::HashMap<String, RotateState>>> =
+    std::sync::LazyLock::new(|| tokio::sync::Mutex::new(std::collections::HashMap::new()));
+
+/// Período de silencio que debe pasar, sin ningún tick nuevo del mismo knob, antes de
+/// ejecutar la navegación. El encoder físico genera un evento `dial_rotate` por cada
+/// detent que pasa, así que un solo gesto de giro (incluso media vuelta) dispara
+/// muchos ticks seguidos; sin esto cada uno saltaría un menú, y "media vuelta" saltaba
+/// 5, 6 o más de una sola pasada en vez de avanzar 1 sola posición. No aplica a knob3
+/// (volumen), que sí debe responder a cada tick de inmediato.
+const ROTATE_QUIET_PERIOD: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Acumula `step` en el gesto de giro en curso para este knob y (re)programa su
+/// resolución: si no llega ningún tick nuevo de este mismo knob durante
+/// `ROTATE_QUIET_PERIOD`, ejecuta `navigate_group`/`navigate_submenu` con UN solo paso
+/// (el signo de todo lo acumulado durante el gesto), sin importar cuántos detents
+/// pasaron. Si llega un tick nuevo antes de que se cumpla el período de silencio, este
+/// `generation` queda obsoleto y la tarea pendiente no hace nada al despertar — el
+/// tick nuevo ya programó la suya.
+async fn debounce_rotate(context: String, device: String, action: &'static str, step: i64) {
+    let generation = {
+        let mut state = ROTATE_STATE.lock().await;
+        let entry = state.entry(context.clone()).or_insert(RotateState {
+            accumulated: 0,
+            generation: 0,
+        });
+        entry.accumulated += step;
+        entry.generation = entry.generation.wrapping_add(1);
+        entry.generation
+    };
+
+    tokio::spawn(async move {
+        tokio::time::sleep(ROTATE_QUIET_PERIOD).await;
+        let total = {
+            let mut state = ROTATE_STATE.lock().await;
+            match state.get(&context) {
+                Some(entry) if entry.generation == generation => {
+                    let total = entry.accumulated;
+                    state.remove(&context);
+                    Some(total)
+                }
+                _ => None,
+            }
+        };
+        let Some(total) = total else { return };
+        let step = total.signum();
+        if step == 0 {
+            return;
+        }
+        match action {
+            "menu" => navigate_group(&device, step).await,
+            "submenu" => navigate_submenu(&device, step).await,
+            _ => {}
+        }
+    });
 }
 
 /// knob1: avanza/retrocede `step` posiciones entre los GRUPOS (menús principales)
@@ -292,6 +405,125 @@ async fn go_to_default(device_id: &str) {
     }
 }
 
+/// Estado de conteo de toques en curso para la pulsación de knob2: cuántas pulsaciones
+/// van en esta ráfaga y un número de generación para descartar resoluciones obsoletas
+/// (mismo patrón que `RotateState`/`ROTATE_STATE`, pero para el push en vez del giro).
+struct TapState {
+    count: u32,
+    generation: u64,
+}
+
+static TAP_STATE: std::sync::LazyLock<tokio::sync::Mutex<std::collections::HashMap<String, TapState>>> =
+    std::sync::LazyLock::new(|| tokio::sync::Mutex::new(std::collections::HashMap::new()));
+
+/// Período de silencio para agrupar pulsaciones sucesivas de knob2 en 1/2/3+ toques,
+/// análogo a `ROTATE_QUIET_PERIOD` pero para el push: nada se ejecuta hasta que pasa
+/// este tiempo sin una pulsación nueva, así un toque de más siempre tiene tiempo de
+/// "engancharse" a la ráfaga en vez de disparar la acción de 1 toque antes de tiempo.
+/// 600ms (más largo que los ~450ms de un doble click de mouse) porque el push de un
+/// knob físico es más lento de repetir que un click.
+const TAP_QUIET_PERIOD: std::time::Duration = std::time::Duration::from_millis(600);
+
+const DEFAULT_TAP2_ACTION: &str = "monitors_off";
+const DEFAULT_TAP3_ACTION: &str = "shutdown";
+
+/// Cuenta pulsaciones de knob2 (acción "submenu") y, tras `TAP_QUIET_PERIOD` sin una
+/// nueva, resuelve la ráfaga completa:
+/// - 1 toque  -> función ORIGINAL de knob2 (ir al primer submenú del grupo activo)
+/// - 2 toques -> acción elegida en el PI para "tap2Action" (default: apagar monitores)
+/// - 3+ toques -> acción elegida en el PI para "tap3Action" (default: apagar la PC)
+async fn handle_submenu_press(context: String, device: String, settings: serde_json::Value) {
+    let generation = {
+        let mut state = TAP_STATE.lock().await;
+        let entry = state.entry(context.clone()).or_insert(TapState { count: 0, generation: 0 });
+        entry.count += 1;
+        entry.generation = entry.generation.wrapping_add(1);
+        entry.generation
+    };
+
+    tokio::spawn(async move {
+        tokio::time::sleep(TAP_QUIET_PERIOD).await;
+        let count = {
+            let mut state = TAP_STATE.lock().await;
+            match state.get(&context) {
+                Some(entry) if entry.generation == generation => {
+                    let count = entry.count;
+                    state.remove(&context);
+                    Some(count)
+                }
+                _ => None,
+            }
+        };
+        let Some(count) = count else { return };
+        match count {
+            1 => go_to_group_first(&device).await,
+            2 => run_tap_action(setting_str(&settings, "tap2Action", DEFAULT_TAP2_ACTION)).await,
+            _ => run_tap_action(setting_str(&settings, "tap3Action", DEFAULT_TAP3_ACTION)).await,
+        }
+    });
+}
+
+fn setting_str<'a>(settings: &'a serde_json::Value, key: &str, default: &'a str) -> &'a str {
+    settings.get(key).and_then(|v| v.as_str()).unwrap_or(default)
+}
+
+/// Ejecuta la función elegida en el desplegable del property inspector para 2 o 3+
+/// toques de knob2. Todas se lanzan en background y no bloquean el manejo del evento.
+async fn run_tap_action(name: &str) {
+    log::info!("knob2: ejecutando acción de toque '{name}'");
+    let result = match name {
+        "monitors_off" => set_monitors_power(false).await,
+        "lock" => tokio::process::Command::new("xdg-screensaver").arg("lock").status().await.map(|_| ()),
+        "suspend" => tokio::process::Command::new("systemctl").arg("suspend").status().await.map(|_| ()),
+        "reboot" => tokio::process::Command::new("systemctl").arg("reboot").status().await.map(|_| ()),
+        "shutdown" => tokio::process::Command::new("systemctl").arg("poweroff").status().await.map(|_| ()),
+        _ => Ok(()), // "none" o valor desconocido: no hacer nada
+    };
+    if let Err(e) = result {
+        log::warn!("knob2: la acción de toque '{name}' falló: {e}");
+    }
+}
+
+/// Apaga los monitores sin tocar la sesión de GNOME: en Wayland/Mutter el método directo
+/// es la propiedad DBus `PowerSaveMode` de `org.gnome.Mutter.DisplayConfig` (3=off, 0=on).
+/// La sesión sigue corriendo entera. Reemplaza al alias `apagar` de .bashrc
+/// (`xdg-screensaver lock`, que bloquea la sesión pero no corta la pantalla de
+/// inmediato) — ese sigue disponible en el desplegable como opción "lock".
+///
+/// Mutter debería reencenderlos solo con cualquier mouse/tecla real, pero medido en este
+/// equipo esa vuelta automática tarda notoriamente (varios segundos) — no depende de
+/// nuestro código, es el propio manejo de idle-wake de Mutter. Por eso además se llama a
+/// `set_monitors_power(true)` al toque desde CUALQUIER interacción con los knobs del K1
+/// Pro (`wake_on_input`, abajo): un giro o push cualquiera los reenciende al instante sin
+/// esperar a que el mouse/teclado lo note.
+async fn set_monitors_power(on: bool) -> std::io::Result<()> {
+    let value = if on { "0" } else { "3" };
+    tokio::process::Command::new("gdbus")
+        .args([
+            "call", "--session",
+            "--dest", "org.gnome.Mutter.DisplayConfig",
+            "--object-path", "/org/gnome/Mutter/DisplayConfig",
+            "--method", "org.freedesktop.DBus.Properties.Set",
+            "org.gnome.Mutter.DisplayConfig", "PowerSaveMode", &format!("<int32 {value}>"),
+        ])
+        .status()
+        .await
+        .map(|_| ())
+}
+
+/// Reenciende los monitores en background sin esperar el resultado. Se llama al inicio
+/// de todo `dial_down`/`dial_rotate` de los 3 knobs: si estaban apagados, cualquier toque
+/// o giro del K1 Pro los despierta al instante, sin depender de que Mutter note un
+/// mouse/teclado real (lo que tarda bastante más). Si ya estaban encendidos, el llamado
+/// es inofensivo (poner PowerSaveMode en 0 cuando ya está en 0 no hace nada visible).
+fn wake_monitors() {
+    tokio::spawn(async {
+        if let Err(e) = set_monitors_power(true).await {
+            log::warn!("No pude reencender los monitores: {e}");
+        }
+    });
+}
+
 /// Pulsación de knob2: en vez de avanzar, vuelve siempre al primer submenú (alfabético)
 /// del grupo activo en este momento.
 async fn go_to_group_first(device_id: &str) {
@@ -352,17 +584,22 @@ impl openaction::GlobalEventHandler for GlobalEventHandler {}
 
 struct ActionEventHandler {}
 impl openaction::ActionEventHandler for ActionEventHandler {
-    /// Pulsar el knob: mismo efecto que girarlo un paso hacia adelante.
+    /// Pulsar el knob: knob1 y knob3 actúan directo; knob2 (submenu) pasa por el conteo
+    /// de toques (`handle_submenu_press`) para distinguir 1/2/3+ pulsaciones.
     async fn dial_down(
         &self,
         event: DialPressEvent,
         _outbound: &mut OutboundEventManager,
     ) -> EventHandlerResult {
         log::info!("dial_down recibido: action={} device={}", event.action, event.device);
+        wake_monitors();
         let action = event.action.rsplit('.').next().unwrap_or("");
         match action {
             "menu" => go_to_default(&event.device).await,
-            "submenu" => go_to_group_first(&event.device).await,
+            "submenu" => {
+                handle_submenu_press(event.context.clone(), event.device.clone(), event.payload.settings.clone())
+                    .await
+            }
             "volume" => toggle_mute().await,
             _ => {}
         }
@@ -370,6 +607,10 @@ impl openaction::ActionEventHandler for ActionEventHandler {
     }
 
     /// Girar el knob: avanza (derecha) o retrocede (izquierda) según el signo de ticks.
+    /// knob1/knob2 pasan por `debounce_rotate`, que junta todo el gesto de giro (por
+    /// ejemplo media vuelta entera) en 1 solo paso de menú en vez de uno por detent.
+    /// knob3 (volumen) no se debounce: cada tick debe sumar/restar de inmediato para
+    /// que girarlo rápido suba/baje el volumen rápido, como se espera.
     async fn dial_rotate(
         &self,
         event: DialRotateEvent,
@@ -381,14 +622,17 @@ impl openaction::ActionEventHandler for ActionEventHandler {
             event.device,
             event.payload.ticks
         );
+        wake_monitors();
         let action = event.action.rsplit('.').next().unwrap_or("");
         let step = event.payload.ticks as i64;
         if step == 0 {
             return Ok(());
         }
         match action {
-            "menu" => navigate_group(&event.device, step).await,
-            "submenu" => navigate_submenu(&event.device, step).await,
+            "menu" => debounce_rotate(event.context.clone(), event.device.clone(), "menu", step).await,
+            "submenu" => {
+                debounce_rotate(event.context.clone(), event.device.clone(), "submenu", step).await
+            }
             "volume" => adjust_volume(step).await,
             _ => {}
         }

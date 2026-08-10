@@ -2,6 +2,9 @@ use data_url::DataUrl;
 use image::load_from_memory_with_format;
 use mirajazz::{device::Device, error::MirajazzError, state::DeviceStateUpdate};
 use openaction::{OUTBOUND_EVENT_MANAGER, SetImageEvent};
+use std::collections::HashMap;
+use std::sync::LazyLock;
+use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -12,6 +15,47 @@ use crate::{
         get_image_format_for_key,
     },
 };
+
+/// Último JPEG crudo pendiente por (device, botón). `set_image` solo guarda acá (barato);
+/// el decode+resize+reencode caro se hace UNA vez en `flush_pending`. Así, con GIFs mandando
+/// decenas de frames por segundo, se codifica solo el frame que realmente se va a mostrar —
+/// el resto se descarta al sobrescribirse. Esto evita saturar CPU/device (causa del crash).
+pub static PENDING_JPEG: LazyLock<RwLock<HashMap<String, HashMap<u8, Vec<u8>>>>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
+
+/// Procesa solo el último frame pendiente de cada botón y hace un único flush.
+pub async fn flush_pending(device: &Device, device_id: &str) -> Result<(), MirajazzError> {
+    let pending: Vec<(u8, Vec<u8>)> = {
+        let mut map = PENDING_JPEG.write().await;
+        match map.get_mut(device_id) {
+            Some(m) => m.drain().collect(),
+            None => Vec::new(),
+        }
+    };
+    if !pending.is_empty() {
+        let kind = match Kind::from_vid_pid(device.vid, device.pid) {
+            Some(k) => k,
+            None => return Ok(()),
+        };
+        for (position, body) in pending {
+            let image = match load_from_memory_with_format(&body, image::ImageFormat::Jpeg) {
+                Ok(i) => i,
+                Err(e) => {
+                    log::warn!("frame ilegible en pos {}: {}", position, e);
+                    continue;
+                }
+            };
+            device
+                .set_button_image(
+                    opendeck_to_device(position),
+                    get_image_format_for_key(&kind, position),
+                    image,
+                )
+                .await?;
+        }
+    }
+    device.flush().await
+}
 
 /// Envía el handshake CRT completo que el firmware V3 del K1 Pro necesita para salir de
 /// standalone y entregar el control al software. mirajazz solo manda DIS+LIG en su
@@ -174,7 +218,7 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
 
     log::info!("Registering device {}", candidate.id);
     if let Some(outbound) = OUTBOUND_EVENT_MANAGER.lock().await.as_mut() {
-        outbound
+        if let Err(e) = outbound
             .register_device(
                 candidate.id.clone(),
                 candidate.kind.human_name(),
@@ -184,7 +228,10 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
                 DEVICE_TYPE,
             )
             .await
-            .unwrap();
+        {
+            log::error!("No pude registrar {} en OpenDeck: {:?}", candidate.id, e);
+            return;
+        }
     }
 
     DEVICES.write().await.insert(candidate.id.clone(), device);
@@ -216,7 +263,9 @@ pub async fn handle_error(id: &String, err: MirajazzError) -> bool {
 
     log::info!("Deregistering device {}", id);
     if let Some(outbound) = OUTBOUND_EVENT_MANAGER.lock().await.as_mut() {
-        outbound.deregister_device(id.clone()).await.unwrap();
+        if let Err(e) = outbound.deregister_device(id.clone()).await {
+            log::warn!("No pude deregistrar {} (canal OpenDeck): {:?}", id, e);
+        }
     }
 
     log::info!("Cancelling tasks for device {}", id);
@@ -354,18 +403,37 @@ async fn device_events_task(candidate: &CandidateDevice) -> Result<(), MirajazzE
     //   (~1/seg), por eso el retorno exige una ráfaga RÁPIDA y deliberada (giro brusco):
     //   muchos DEVCFG en una ventana muy corta, que la navegación normal de submenús no alcanza.
     use std::time::{Duration, Instant};
-    const PUSH_TAPS: usize = 3; // pulsaciones de knob1 para ir a standalone
+    const PUSH_TAPS: usize = 3; // pulsaciones de knob1 para alternar standalone/software
     const PUSH_WINDOW: Duration = Duration::from_millis(900);
     // ↓↓↓ AJUSTAR ESTOS DOS SI HACE FALTA ↓↓↓
     // - Si el giro brusco NO te devuelve: bajá DEVCFG_TAPS (p.ej. 4) o subí DEVCFG_WINDOW (p.ej. 600).
     // - Si navegar submenús te saca sin querer: subí DEVCFG_TAPS (p.ej. 7) o bajá DEVCFG_WINDOW (p.ej. 350).
     const DEVCFG_TAPS: usize = 5; // DEVCFG en ráfaga para volver a software
     const DEVCFG_WINDOW: Duration = Duration::from_millis(500);
+    // El firmware manda cada push de knob duplicado 1-3 veces en ráfaga (confirmado en
+    // hardware 2026-07-18 y de nuevo 2026-08-10: cantidad variable, sin release entre
+    // medio). Sin este filtro, UN solo press ya cuenta como "triple tap" y dispara el
+    // gesto de knob1, o como múltiples toques en el conteo de knob2 (menu-navigator).
+    // ponytail: 150ms era demasiado agresivo y se comía toques reales rápidos del gesto
+    // de doble/triple toque de knob2 (confirmado en hardware 2026-08-10: un burst de 2-3
+    // toques deliberados perdía 1 de cada 2-3 al filtro). Sin release explícito del
+    // firmware no hay forma 100% confiable de distinguir "eco" de "toque real" por
+    // tiempo solo — 80ms es el punto medio: sigue absorbiendo el eco típico (reports
+    // sucesivos del mismo burst, medidos <50ms entre sí) sin comerse un segundo toque
+    // deliberado. Si knob1 vuelve a togglear standalone solo con 1 press, subir esto; si
+    // knob2 sigue perdiendo toques reales, bajarlo más.
+    const PUSH_DEDUP_GAP: Duration = Duration::from_millis(80);
+    // Tras volver a software, la cola del giro brusco sigue llegando como twists normales y
+    // spamea a OpenDeck (visto: 18 dial_rotate seguidos → doble cambio de profile).
+    const TWIST_MUTE: Duration = Duration::from_millis(1500);
     let mut push_taps: Vec<Instant> = Vec::new();
     let mut devcfg_taps: Vec<Instant> = Vec::new();
+    let mut last_push: [Option<Instant>; ENCODER_COUNT] = [None; ENCODER_COUNT];
+    let mut drop_next_up: [bool; ENCODER_COUNT] = [false; ENCODER_COUNT];
+    let mut twist_mute_until: Option<Instant> = None;
 
     loop {
-        log::info!("Reading updates...");
+        log::trace!("Reading updates...");
 
         let updates = match reader.read(None).await {
             Ok(updates) => updates,
@@ -386,26 +454,57 @@ async fn device_events_task(candidate: &CandidateDevice) -> Result<(), MirajazzE
             .unwrap_or(false);
 
         for update in updates {
-            log::info!("New update: {:#?}", update);
+            log::trace!("New update: {:#?}", update);
 
             let id = candidate.id.clone();
 
-            // ---- Gesto: knob1-push x3 rápido => ir a standalone (menús nativos) ----
-            // El press de knob1 SÍ se reenvía a OpenDeck (control usable); solo si se detecta el
-            // triple-tap rápido se dispara el toggle y ESE press no se reenvía.
-            if let DeviceStateUpdate::EncoderDown(0) = update {
-                if !standalone {
+            // ---- Filtro anti-triplicado de push de knob ----
+            // Reports idénticos a <PUSH_DEDUP_GAP se colapsan en uno: ni cuentan para el
+            // gesto ni se reenvían. El EncoderUp sintético del duplicado también se tira.
+            if let DeviceStateUpdate::EncoderDown(i) = update {
+                let i = i as usize;
+                if i < ENCODER_COUNT {
                     let now = Instant::now();
-                    push_taps.retain(|t| now.duration_since(*t) <= PUSH_WINDOW);
-                    push_taps.push(now);
-                    if push_taps.len() >= PUSH_TAPS {
-                        push_taps.clear();
+                    if last_push[i].map_or(false, |t| now.duration_since(t) < PUSH_DEDUP_GAP) {
+                        drop_next_up[i] = true;
+                        continue;
+                    }
+                    last_push[i] = Some(now);
+                }
+            }
+            if let DeviceStateUpdate::EncoderUp(i) = update {
+                let i = i as usize;
+                if i < ENCODER_COUNT && drop_next_up[i] {
+                    drop_next_up[i] = false;
+                    continue;
+                }
+            }
+
+            // ---- Gesto: knob1-push x3 rápido => alternar standalone/software ----
+            // En software, los pushes que no completan el gesto SÍ se reenvían (knob1 usable);
+            // solo el que completa el triple-tap se retiene.
+            // En standalone es el ESCAPE del limbo: si el firmware recibió DIS pero no entró
+            // a sus menús (visto en hardware: pantallas en negro y knobs mandando códigos de
+            // software en vez de DEVCFG), el giro brusco nunca genera DEVCFG y este gesto es
+            // la única vuelta sin reenchufar el teclado.
+            if let DeviceStateUpdate::EncoderDown(0) = update {
+                let now = Instant::now();
+                push_taps.retain(|t| now.duration_since(*t) <= PUSH_WINDOW);
+                push_taps.push(now);
+                if push_taps.len() >= PUSH_TAPS {
+                    push_taps.clear();
+                    if standalone {
+                        log::info!("Gesto knob1 x{} → SOFTWARE", PUSH_TAPS);
+                        go_software(candidate).await;
+                        twist_mute_until = Some(now + TWIST_MUTE);
+                    } else {
                         log::info!("Gesto knob1 x{} → STANDALONE", PUSH_TAPS);
                         go_standalone(&candidate.id).await;
-                        continue; // el triple-tap va al toggle, no se reenvía
                     }
-                    // si no completó el gesto, cae al reenvío normal de abajo (knob1 usable)
+                    continue; // el tap que completa el gesto va al toggle, no se reenvía
                 }
+                // sin gesto completo: en software cae al reenvío normal; en standalone
+                // lo descarta el `continue` de más abajo igual que el resto.
             }
 
             // ---- Gesto: ráfaga de DEVCFG (giro brusco en standalone) => volver a software ----
@@ -422,6 +521,7 @@ async fn device_events_task(candidate: &CandidateDevice) -> Result<(), MirajazzE
                         );
                         devcfg_taps.clear();
                         go_software(candidate).await;
+                        twist_mute_until = Some(Instant::now() + TWIST_MUTE);
                     }
                 }
                 continue; // DEVCFG nunca se reenvía a OpenDeck
@@ -432,23 +532,30 @@ async fn device_events_task(candidate: &CandidateDevice) -> Result<(), MirajazzE
                 continue;
             }
 
+            // Silencio post-retorno: la cola de twists del giro brusco no llega a OpenDeck
+            // (si no, menu-navigator recibe la ráfaga y cambia de profile solo).
+            if let DeviceStateUpdate::EncoderTwist(_, _) = update {
+                if twist_mute_until.map_or(false, |t| Instant::now() < t) {
+                    continue;
+                }
+            }
+
             if let Some(outbound) = OUTBOUND_EVENT_MANAGER.lock().await.as_mut() {
-                match update {
-                    DeviceStateUpdate::ButtonDown(key) => outbound.key_down(id, key).await.unwrap(),
-                    DeviceStateUpdate::ButtonUp(key) => outbound.key_up(id, key).await.unwrap(),
+                // Un fallo del canal a OpenDeck NO debe tumbar el plugin: logueamos y seguimos.
+                let res = match update {
+                    DeviceStateUpdate::ButtonDown(key) => outbound.key_down(id, key).await,
+                    DeviceStateUpdate::ButtonUp(key) => outbound.key_up(id, key).await,
                     DeviceStateUpdate::EncoderDown(encoder) => {
-                        outbound.encoder_down(id, encoder).await.unwrap();
+                        outbound.encoder_down(id, encoder).await
                     }
-                    DeviceStateUpdate::EncoderUp(encoder) => {
-                        outbound.encoder_up(id, encoder).await.unwrap();
-                    }
+                    DeviceStateUpdate::EncoderUp(encoder) => outbound.encoder_up(id, encoder).await,
                     DeviceStateUpdate::EncoderTwist(encoder, val) => {
-                        outbound
-                            .encoder_change(id, encoder, val as i16)
-                            .await
-                            .unwrap();
+                        outbound.encoder_change(id, encoder, val as i16).await
                     }
-                    DeviceStateUpdate::DevCfg => {} // ya manejado arriba
+                    DeviceStateUpdate::DevCfg => Ok(()), // ya manejado arriba
+                };
+                if let Err(e) = res {
+                    log::warn!("Fallo enviando evento a OpenDeck: {:?}", e);
                 }
             }
         }
@@ -462,47 +569,43 @@ async fn device_events_task(candidate: &CandidateDevice) -> Result<(), MirajazzE
 /// El flush (con un solo STP para todas las teclas) lo dispara el debounce en main.rs.
 pub async fn handle_set_image_no_flush(
     device: &Device,
+    device_id: &str,
     evt: SetImageEvent,
 ) -> Result<(), MirajazzError> {
     match (evt.position, evt.image) {
         (Some(position), Some(image)) => {
-            log::info!("Queueing image for button {}", position);
-
-            // OpenDeck sends image as a data url, so parse it using a library
-            let url = DataUrl::process(image.as_str()).unwrap();
-            let (body, _fragment) = url.decode_to_vec().unwrap();
-
-            // DUMP de la ENTRADA: el JPEG EXACTO que OpenDeck nos manda (antes de procesarlo).
-            // Es la pieza que nunca capturamos (py_yahoo es el .png directo, no esto). Si
-            // K1PRO_DUMP_DIR está seteada, lo guardamos como in_keyN.jpg para analizarlo.
-            if let Ok(dir) = std::env::var("K1PRO_DUMP_DIR") {
-                if !dir.trim().is_empty() {
-                    let p = format!("{}/in_pos{}_{}.{}", dir.trim_end_matches('/'), position,
-                        url.mime_type().subtype, "jpg");
-                    let _ = std::fs::write(&p, &body);
-                    log::info!("dump entrada: pos {} mime {} {} B -> {}", position, url.mime_type(), body.len(), p);
+            // Solo guardamos el JPEG crudo (coalescing por botón). El decode+resize+reencode
+            // caro lo hace flush_pending UNA vez, no en cada frame de GIF: así no se satura.
+            let url = match DataUrl::process(image.as_str()) {
+                Ok(u) => u,
+                Err(e) => {
+                    log::warn!("data url inválida en pos {}: {:?}", position, e);
+                    return Ok(());
                 }
-            }
-
+            };
             if url.mime_type().subtype != "jpeg" {
                 log::error!("Incorrect mime type: {}", url.mime_type());
                 return Ok(());
             }
-
-            let image = load_from_memory_with_format(body.as_slice(), image::ImageFormat::Jpeg)?;
-            log::info!("OpenDeck img pos {}: {}x{}", position, image::GenericImageView::dimensions(&image).0, image::GenericImageView::dimensions(&image).1);
-            let kind = Kind::from_vid_pid(device.vid, device.pid).unwrap();
-
-            device
-                .set_button_image(
-                    opendeck_to_device(position),
-                    get_image_format_for_key(&kind, position),
-                    image,
-                )
-                .await?;
-            // NO flush aquí: lo hace el debounce.
+            let (body, _fragment) = match url.decode_to_vec() {
+                Ok(b) => b,
+                Err(e) => {
+                    log::warn!("base64 inválido en pos {}: {:?}", position, e);
+                    return Ok(());
+                }
+            };
+            PENDING_JPEG
+                .write()
+                .await
+                .entry(device_id.to_string())
+                .or_default()
+                .insert(position, body);
+            // NO se procesa ni se hace flush acá: lo hace flush_pending (debounce).
         }
         (Some(position), None) => {
+            if let Some(m) = PENDING_JPEG.write().await.get_mut(device_id) {
+                m.remove(&position);
+            }
             device
                 .clear_button_image(opendeck_to_device(position))
                 .await?;
@@ -510,6 +613,9 @@ pub async fn handle_set_image_no_flush(
             device.flush().await?;
         }
         (None, None) => {
+            if let Some(m) = PENDING_JPEG.write().await.get_mut(device_id) {
+                m.clear();
+            }
             device.clear_all_button_images().await?;
             device.flush().await?;
         }
