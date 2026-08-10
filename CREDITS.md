@@ -36,11 +36,27 @@ oficial: no hay planes de publicar especificaciones). El protocolo "CRT" usado e
   fuente modificada "Bitstream" o "Vera" — acá no se modificaron). Fuente:
   [dejavu-fonts.github.io](https://dejavu-fonts.github.io/).
 
+## `opendeck-tradingview`
+
+- Usa **[`ydotool`](https://github.com/ReimuNotMoe/ydotool)**, mismo mecanismo y misma
+  licencia (MIT) que `opendeck-key-macro`.
+- Los **atajos de teclado** (qué tecla hace qué) son los oficiales publicados por
+  TradingView en [tradingview.com/support/shortcuts](https://es.tradingview.com/support/shortcuts/).
+- Los **íconos** de las 54 acciones son ilustraciones de **TradingView, Inc.**, extraídas
+  en vivo del DOM real de la app de escritorio (barra de herramientas del chart y página de
+  atajos) vía Chrome DevTools Protocol — no están empaquetados en la app, TradingView no
+  publica un asset pack de sus íconos. Se usan acá únicamente para identificar visualmente
+  cada acción dentro de este plugin de interoperabilidad. **"TradingView" es marca
+  registrada de TradingView, Inc.** Este proyecto no está afiliado, respaldado ni
+  patrocinado por TradingView, Inc.
+- Las 34 acciones sin ícono propio en TradingView usan la misma fuente DejaVu Sans
+  (`Bold.ttf`) de `opendeck-key-macro`, ver arriba.
+
 ## Todos los plugins
 
 - **[`openaction`](https://crates.io/crates/openaction)**: crate Rust que implementa el
   protocolo de comunicación (WebSocket) entre un plugin y OpenDeck/Stream Deck — usado
-  como base de los 4 plugins (manejo de eventos `keyDown`, `willAppear`, `setImage`,
+  como base de los 5 plugins (manejo de eventos `keyDown`, `willAppear`, `setImage`,
   `setTitle`, etc.).
 - **[OpenDeck](https://github.com/nekename/OpenDeck)** (nekename): el software host para
   el que están escritos todos estos plugins.

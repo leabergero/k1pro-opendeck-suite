@@ -17,19 +17,20 @@ puede usar como mando programable. Este proyecto:
 1. Implementa el protocolo USB/HID propio del dispositivo (ingeniería inversa del
    protocolo, ver `CREDITS.md`) como plugin de OpenDeck — **el driver real**
    (`opendeck-k1pro-plugin`).
-2. Agrega 3 plugins genéricos que resuelven limitaciones de OpenDeck en Wayland/Linux que
+2. Agrega 4 plugins genéricos que resuelven limitaciones de OpenDeck en Wayland/Linux que
    no son específicas del K1 Pro, pero que se construyeron para completar la experiencia
-   de uso diario de este mando: animar GIFs en una tecla, navegar perfiles con los knobs, y
-   asignar combinaciones de teclado de forma confiable en sesiones Wayland.
+   de uso diario de este mando: animar GIFs en una tecla, navegar perfiles con los knobs,
+   asignar combinaciones de teclado de forma confiable en sesiones Wayland, y disparar
+   atajos de TradingView.
 
 ## Hardware objetivo
 
 - **Imprescindible para el driver**: HOTSPOTEK / Mirabox Stream Dock K1 Pro (USB
   `5548:1025`, firmware protocolo v3, layout 2×3 LCD + 3 knobs).
-- **Los otros 3 plugins son genéricos**: funcionan en cualquier dispositivo OpenDeck (no
+- **Los otros 4 plugins son genéricos**: funcionan en cualquier dispositivo OpenDeck (no
   dependen del protocolo del K1 Pro), pero están pensados para completar su uso.
 - **Sistema operativo**: Linux (probado en Ubuntu 24.04, Wayland). El driver del K1 Pro es
-  Linux-only por ahora; los otros 3 declaran soporte también para Windows/macOS en el
+  Linux-only por ahora; los otros 4 declaran soporte también para Windows/macOS en el
   manifest pero solo están validados en Linux.
 
 ## Plugins incluidos
@@ -40,6 +41,7 @@ puede usar como mando programable. Este proyecto:
 | [`opendeck-gif-player`](opendeck-gif-player/) | Anima un `.gif` en loop en cualquier tecla con LCD, + acción opcional al pulsar | No (genérico) |
 | [`opendeck-menu-navigator`](opendeck-menu-navigator/) | Navega los Profiles de OpenDeck girando los knobs, en vez de tocar la pantalla | No (genérico) |
 | [`opendeck-key-macro`](opendeck-key-macro/) | Asigna una tecla/combinación (`ctrl+del`, `ctrl+v`, etc.) escribiéndola directamente, con ícono autogenerado | No (genérico) |
+| [`opendeck-tradingview`](opendeck-tradingview/) | 54 atajos oficiales de TradingView (dibujo, gráfico, trading, alertas, watchlist) con ícono cada uno | No (genérico) |
 
 Cada plugin tiene su propio `README.md` con la descripción completa, requisitos e
 instrucciones de instalación específicas. Esto es el resumen.
@@ -63,8 +65,11 @@ simular una combinación de teclas.
 
 Usa los Profiles nativos de OpenDeck (no un sistema de menús propio) y los cicla con los
 knobs: uno cicla "grupos" (definidos por un prefijo en el nombre del Profile, antes de
-`" - "`), el otro cicla "submenús" dentro de ese grupo. Pensado para no depender de tocar
-una pantalla para cambiar de set de acciones.
+`" - "`), el otro cicla "submenús" dentro de ese grupo. El tercer knob queda fijo como
+control de volumen general. Los tres se sincronizan siempre con lo configurado en el
+Profile "Default", y la navegación tiene debounce para que un gesto de giro (aunque
+dispare varios eventos del encoder) avance siempre 1 solo paso de menú. Pensado para no
+depender de tocar una pantalla para cambiar de set de acciones.
 
 ### `opendeck-key-macro`
 
@@ -76,15 +81,26 @@ Wayland, y agrega un alias-mapper para que se pueda escribir `ctrl+del`, `pgup`,
 etc. en texto plano. El ícono de la tecla se genera automáticamente con el nombre del combo,
 con fondo personalizable (imagen propia o negro liso), tamaño de letra, negrita y cursiva.
 
+### `opendeck-tradingview`
+
+54 acciones, una por cada atajo de teclado que TradingView trae de fábrica (no permite
+asignar atajos personalizados) en las secciones Gráfico, Indicadores y dibujos, Trading,
+Alertas y Watchlist/Analizador de su [página oficial de atajos](https://es.tradingview.com/support/shortcuts/).
+Cada acción manda su combo vía `ydotool` (mismo mecanismo que `opendeck-key-macro`). Los
+íconos se extrajeron en vivo del DOM real de la app (vía Chrome DevTools Protocol, ver el
+README del plugin) — no están empaquetados localmente por TradingView, así que no había
+otra forma de conseguir el ícono oficial real de cada herramienta.
+
 ## Requisitos generales
 
 - **OpenDeck** instalado y corriendo ([instrucciones oficiales](https://github.com/nekename/OpenDeck)).
 - **Rust** (edición 2024, toolchain estable reciente) + target `x86_64-unknown-linux-gnu`
   para compilar cualquiera de los plugins.
 - [`just`](https://just.systems) y `zip` para empaquetar.
-- Para `opendeck-key-macro`: `ydotool` + `ydotoold` corriendo (instrucciones en su README).
+- Para `opendeck-key-macro` y `opendeck-tradingview`: `ydotool` + `ydotoold` corriendo
+  (instrucciones en el README de `opendeck-key-macro`).
 
-## Instalación rápida (los 4 plugins)
+## Instalación rápida (los 5 plugins)
 
 Cada plugin se compila y empaqueta igual:
 
